@@ -38,7 +38,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || 'f2418372a5dc7247794d2870c380c3515de45f3e' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -76,7 +76,7 @@ jobs:
   e2e-quark-web:
     runs-on: ubuntu-latest
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || 'f2418372a5dc7247794d2870c380c3515de45f3e' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -140,7 +140,7 @@ jobs:
   firefox-e2e:
     runs-on: ubuntu-latest
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || 'f2418372a5dc7247794d2870c380c3515de45f3e' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
