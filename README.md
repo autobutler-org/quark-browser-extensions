@@ -145,10 +145,10 @@ is no husky.
 
 The e2e tests in `e2e/` use [Playwright](https://playwright.dev/docs/chrome-extensions): each test launches Chromium
 with `.output/chrome-mv3` loaded in a fresh profile and drives the popup, the options page and test web pages. They
-run against a real Quark: `e2e/global-setup.ts` starts `quark serve --insecure` in a throwaway `HOME`, creates the
-owner and its vault through the API the way the Quark app does, encrypting on the client, and seeds a folder, two
-entries and a legacy account
-(one from before auth keys). The tests cover sign-in with the auth key (salt, then key, never the password), the
+run against a real Quark: `e2e/global-setup.ts` starts `quark serve --insecure` against a throwaway PostgreSQL
+(Quark v0.70.0 and later store accounts only there), with `HOME` pointed at a fresh directory for the server's files.
+It creates the owner and its vault through the API the way the Quark app does, encrypting on the client, and seeds a
+folder, two entries and a legacy account (one from before auth keys, written straight into PostgreSQL). The tests cover sign-in with the auth key (salt, then key, never the password), the
 legacy account's one-time upgrade, unlocking, the entry list, filling (popup, inline picker, shortcut, frames,
 one-time codes, sign-up forms), saving and updating, locking and signing out. A proxy in front of the Quark records
 what the extension sent, so a test can check what went over the wire.
@@ -163,13 +163,16 @@ npm run test:e2e:mock                              # offline, against the mock Q
 ```
 
 `scripts/build-quark.sh` needs Go (the version the checkout's `go.mod` names; `GOTOOLCHAIN=auto` fetches it) and no
-Flutter: the server is built without its web app. The mock is a fallback for working offline. It follows the real
-server where the extension depends on it, refusing a password-only sign-in with 426 among other things, and CI runs
-the same tests against both so it stays honest. `CHROME_PATH` points the tests at another Chromium or Chrome for
-Testing (branded Chrome ignores `--load-extension`). Failures leave a trace and screenshots in `e2e/test-results/`,
-an HTML report in `e2e/playwright-report/`, and the Quark's log in `e2e/.quark/serve.log`; open a trace with
-`npx playwright show-trace`. The servers take free ports; `E2E_QUARK_PORT`, `E2E_API_PORT` (the proxy) and
-`E2E_SITE_PORT` pin them.
+Flutter: the server is built without its web app. The real server also needs PostgreSQL. When `E2E_DATABASE_URL` is
+unset, the harness starts a throwaway `postgres:19` container with Docker and removes it at the end (the same image
+Quark's own CI uses). Set `E2E_DATABASE_URL` to an empty database to use one you already have; a `QUARK_DATABASE_URL`
+in the environment is not reused, so a developer's own Quark is left alone. CI sets `E2E_DATABASE_URL` to a Postgres
+service container. The mock is a fallback for working offline. It follows the real server where the extension depends
+on it, refusing a password-only sign-in with 426 among other things, and CI runs the same tests against both so it
+stays honest. `CHROME_PATH` points the tests at another Chromium or Chrome for Testing (branded Chrome ignores
+`--load-extension`). Failures leave a trace and screenshots in `e2e/test-results/`, an HTML report in
+`e2e/playwright-report/`, and the Quark's log in `e2e/.quark/serve.log`; open a trace with `npx playwright show-trace`.
+The servers take free ports; `E2E_QUARK_PORT`, `E2E_API_PORT` (the proxy) and `E2E_SITE_PORT` pin them.
 
 #### Firefox
 
@@ -195,7 +198,9 @@ FIREFOX_PATH=/usr/bin/firefox npm run test:e2e:firefox   # or a Firefox of your 
 runs it against the real Quark; it isn't a required check yet.
 
 CI builds Quark from autobutler-org/quark at the commit `QUARK_REF` names in `.github/workflows/check.yml` (the
-`e2e` and `firefox-e2e` jobs); set the repository variable `QUARK_REF` to test another commit, branch or tag.
+`e2e`, `e2e-quark-web` and `firefox-e2e` jobs). The fallback is Quark v0.70.0 (`957d3649d1c0229917a82e776ab7d371e42e026a`).
+Set the repository variable `QUARK_REF` to test another commit, branch or tag. Each of those jobs starts PostgreSQL 19
+and passes it as `E2E_DATABASE_URL`.
 
 ```text
 src/background/   background worker (Chrome service worker, Firefox script): holds the token, calls the Quark,
@@ -220,8 +225,8 @@ docs/             security.md, legacy-upgrade.md
    `pre-commit install`.
 2. Before a pull request, run `npm run check`. CI runs it plus `npm run lint:firefox`, `npm run package` and the e2e jobs.
 3. End-to-end: `npx playwright install chromium`, then `QUARK_SRC=<quark checkout> npm run test:e2e:quark` for a real
-   Quark (needs Go), or `npm run test:e2e:mock` offline. Firefox: `npm run firefox:install`, then
-   `npm run test:e2e:firefox`.
+   Quark (needs Go, and Docker for a throwaway PostgreSQL unless `E2E_DATABASE_URL` is set), or `npm run test:e2e:mock`
+   offline. Firefox: `npm run firefox:install`, then `npm run test:e2e:firefox`.
 4. Adding a string: add the key to `static/_locales/en/messages.json` (with `placeholders` if it takes arguments),
    list it and its placeholder names in `messagePlaceholders` in `src/shared/i18n.ts`, and use `t("key", …)`.
    `test/i18n.test.ts` checks that the two lists and the code agree.
