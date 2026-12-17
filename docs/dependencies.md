@@ -39,10 +39,12 @@ Both production dependencies are used, and so is every devDependency.
 | `vitest`, `jsdom`, `@vitest/coverage-v8` | `vitest.config.ts` (`environment: "jsdom"`, coverage provider `v8`) and `npm run coverage` |
 | `typescript`, `@types/chrome` | `tsconfig.json` (`"types": ["chrome", "vitest/globals"]`) |
 | `@types/node` | `e2e/tsconfig.json` (`"types": ["node", "chrome"]`) |
+| `@types/pg` | `e2e/support/quark.ts` (`pg` ships no types) |
 | `eslint`, `@eslint/js`, `typescript-eslint` | `eslint.config.js`, `npm run lint` |
 | `@playwright/test` | `e2e/` |
 | `puppeteer-core`, `@puppeteer/browsers` | `e2e/firefox/fixtures.ts` |
-| `bcryptjs` | `e2e/support/quark.ts` |
+| `bcryptjs` | `e2e/support/quark.ts` (the legacy account's password hash) |
+| `pg` | `e2e/support/quark.ts` (inserts that account into PostgreSQL) |
 
 ## Bundle size
 
@@ -121,7 +123,7 @@ The two workflows are not on the same majors. Tags below are what was current on
 | `actions/setup-go` | v5 | — | v7.0.0 |
 | `actions/download-artifact` | — | v8 | v8.0.2 |
 
-`check.yml` is the one behind. (#96) It also runs `npm run lint:firefox`, whose script is `npx --yes web-ext@8`. That installs whatever the `8` dist-tag points at (8.10.0 on this date) outside the lockfile, on every check. WXT 0.21.4's optional peer is `web-ext >= 9.2.0`. Current web-ext is 10.7.0. (#95) `npx wxt` and `npx playwright` in the workflows resolve to the copies `npm ci` installed. The Quark checkout is pinned: `QUARK_REF` falls back to `f1fc12e271efbd81c690f571b9a19aff4881c6ef`.
+`check.yml` is the one behind. (#96) It also runs `npm run lint:firefox`, whose script is `npx --yes web-ext@8`. That installs whatever the `8` dist-tag points at (8.10.0 on this date) outside the lockfile, on every check. WXT 0.21.4's optional peer is `web-ext >= 9.2.0`. Current web-ext is 10.7.0. (#95) `npx wxt` and `npx playwright` in the workflows resolve to the copies `npm ci` installed. The Quark checkout is pinned: `QUARK_REF` falls back to `957d3649d1c0229917a82e776ab7d371e42e026a` (v0.70.0).
 
 ## Permissions
 

@@ -116,16 +116,33 @@ test("signs in to Quark from the inline picker on its own login (#159)", async (
       }, { message: "the login tab's badge never showed the match" })
       .toBe(true);
 
-    // The button makes way for Flutter's own Show password toggle at the field's end, so find it on the field.
+    // The button makes way for Flutter's own controls at the field's end (the show-password
+    // toggle, and on current Quark a second control beside it). The right edge of the field
+    // is one of those, so click the centre of the icon-sized button drawn over the field.
     const box = (await password.boundingBox())!;
     const button = await page.evaluate(({ x, y, width, height }) => {
-      for (let at = x + width; at > x; at -= 2) {
-        if (document.elementFromPoint(at, y + height / 2)?.parentElement === document.body) return at;
+      const mid = y + height / 2;
+      const runs: { start: number; end: number }[] = [];
+      let run: { start: number; end: number } | null = null;
+      for (let at = Math.floor(x + width); at > x; at -= 1) {
+        const el = document.elementFromPoint(at, mid);
+        const hit = el !== null && el.parentElement === document.body && el.tagName === "DIV";
+        if (!hit || run === null) {
+          if (run !== null) runs.push(run);
+          run = hit ? { start: at, end: at } : null;
+        } else {
+          run = { start: at, end: run.end };
+        }
       }
-      return null;
+      if (run !== null) runs.push(run);
+      const icon = runs
+        .map((span) => ({ ...span, width: span.end - span.start }))
+        .filter((span) => span.width >= 8 && span.width <= 40)
+        .sort((a, b) => b.end - a.end)[0];
+      return icon === undefined ? null : { x: (icon.start + icon.end) / 2, y: mid };
     }, box);
     expect(button, "the inline button on the password field").not.toBeNull();
-    await page.mouse.click(button! - 8, box.y + box.height / 2);
+    await page.mouse.click(button!.x, button!.y);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Username" })).toHaveValue(quark.seed.owner.username);
     await expect(password).toHaveValue(quark.seed.owner.password);

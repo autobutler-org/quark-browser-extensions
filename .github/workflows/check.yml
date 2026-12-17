@@ -35,10 +35,27 @@ jobs:
   # The end-to-end tests against a real `quark serve --insecure`, built from
   # autobutler-org/quark at QUARK_REF: the Go server only, no Flutter. Set the
   # repository variable QUARK_REF to test another commit, branch or tag.
+  # The fallback digest is Quark v0.70.0. From that release the server stores
+  # accounts only in PostgreSQL, so the job gives it a throwaway database.
   e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: quark
+          POSTGRES_PASSWORD: quark
+          POSTGRES_DB: quark
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quark -d quark"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -75,8 +92,23 @@ jobs:
   # Without the web app that spec skips, so the job above doesn't run it.
   e2e-quark-web:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: quark
+          POSTGRES_PASSWORD: quark
+          POSTGRES_DB: quark
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quark -d quark"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -139,8 +171,23 @@ jobs:
   # required check yet, while it proves itself stable.
   firefox-e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: quark
+          POSTGRES_PASSWORD: quark
+          POSTGRES_DB: quark
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quark -d quark"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '13b2b9615ebaacf587256b88b1ad742c384a1cd4' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
