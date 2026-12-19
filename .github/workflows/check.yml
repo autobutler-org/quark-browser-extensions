@@ -54,7 +54,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '36afab6daedc4ba143296e409dab0625f2a90fb1' }}
       E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
@@ -107,7 +107,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '36afab6daedc4ba143296e409dab0625f2a90fb1' }}
       E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
@@ -186,7 +186,7 @@ jobs:
           --health-timeout 2s
           --health-retries 30
     env:
-      QUARK_REF: ${{ vars.QUARK_REF || '957d3649d1c0229917a82e776ab7d371e42e026a' }}
+      QUARK_REF: ${{ vars.QUARK_REF || '36afab6daedc4ba143296e409dab0625f2a90fb1' }}
       E2E_DATABASE_URL: postgres://quark:quark@127.0.0.1:5432/quark?sslmode=disable
     steps:
       - uses: actions/checkout@v7
