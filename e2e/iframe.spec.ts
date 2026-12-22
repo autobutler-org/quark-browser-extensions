@@ -48,7 +48,7 @@ const session = async (page: Page, frame: Frame): Promise<CDPSession> =>
 // Where an element of the picker inside the frame is, in the frame's viewport.
 const geometry = async (cdp: CDPSession, match: (node: Node) => boolean): Promise<Geometry> => {
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
-  const found = nodes(root as Node).find(match);
+  const found = nodes(root).find(match);
   if (found === undefined) throw new Error("picker element not found");
   const { object } = await cdp.send("DOM.resolveNode", { nodeId: found.nodeId });
   const { result } = await cdp.send("Runtime.callFunctionOn", {
