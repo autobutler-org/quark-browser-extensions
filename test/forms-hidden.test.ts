@@ -213,6 +213,9 @@ describe("password fields hidden by collapse, filters, masks and clip-paths", ()
     ["clip-path: circle(1px)", '<input id="pw" type="password" style="clip-path: circle(1px at 50% 50%)">'],
     ["clip-path: a circle away from the box", '<input id="pw" type="password" style="clip-path: circle(10px at -500px -500px)">'],
     ["clip-path: ellipse(50px 0px)", '<input id="pw" type="password" style="clip-path: ellipse(50px 0px at 50% 50%)">'],
+    ["clip-path: an inset in em that meets in the middle", '<input id="pw" type="password" style="clip-path: inset(1em)">'],
+    ["clip-path: a 1px circle placed from the right and bottom", '<input id="pw" type="password" style="clip-path: circle(1px at right 10px bottom 10px)">'],
+    ["clip-path: inset with a multiplying calc()", '<input id="pw" type="password" style="clip-path: inset(calc(100% * 2))">'],
   ])("skips one with %s", (_, html) => {
     expect(ids(passwordFields(mount(html)))).toEqual([]);
   });
@@ -234,12 +237,12 @@ describe("password fields hidden by collapse, filters, masks and clip-paths", ()
     ["clip-path: circle(farthest-side)", '<input id="pw" type="password" style="clip-path: circle(farthest-side at 0px 0px)">'],
     ["clip-path: ellipse() with keyword radii", '<input id="pw" type="password" style="clip-path: ellipse(closest-side farthest-side)">'],
     ["clip-path: rect() with auto edges", '<input id="pw" type="password" style="clip-path: rect(auto auto auto auto)">'],
-    ["clip-path: an inset it can't read", '<input id="pw" type="password" style="clip-path: inset(1em)">'],
+    ["clip-path: an inset it can't read", '<input id="pw" type="password" style="clip-path: inset(min(50%, 10px))">'],
     ["clip-path: a rect() it can't read", '<input id="pw" type="password" style="clip-path: rect(0px 0px 0px)">'],
     ["clip-path: a polygon it can't read", '<input id="pw" type="password" style="clip-path: polygon(0px 0px 0px, 1em 0px, 0px 0px)">'],
-    ["clip-path: a circle placed by four values", '<input id="pw" type="password" style="clip-path: circle(1px at right 10px bottom 10px)">'],
-    ["clip-path: a circle with a radius it can't read", '<input id="pw" type="password" style="clip-path: circle(1em)">'],
-    ["clip-path: a calc() it can't read", '<input id="pw" type="password" style="clip-path: inset(calc(100% * 2))">'],
+    ["clip-path: circle(1em)", '<input id="pw" type="password" style="clip-path: circle(1em)">'],
+    ["clip-path: a circle with a radius it can't read", '<input id="pw" type="password" style="clip-path: circle(min(50%, 10px))">'],
+    ["clip-path: a calc() it can't read", '<input id="pw" type="password" style="clip-path: inset(calc(1px + min(50%, 10px)))">'],
     ["a mask of an opaque hex colour", '<input id="pw" type="password" style="mask-image: linear-gradient(#000000ff, #0000)">'],
     ["a mask of a colour without alpha", '<input id="pw" type="password" style="mask-image: linear-gradient(45deg, rgb(0, 0, 0), transparent)">'],
     ["a mask of a named colour", '<input id="pw" type="password" style="mask-image: linear-gradient(in oklab, black, transparent)">'],
