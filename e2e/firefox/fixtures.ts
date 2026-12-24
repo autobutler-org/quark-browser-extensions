@@ -46,7 +46,7 @@ export const test = base.extend<Fixtures>({
       extraPrefsFirefox: { "extensions.webextensions.uuids": JSON.stringify({ [addonId]: uuid }) },
     });
     try {
-      expect(await firefox.installExtension(extension)).toBe(addonId);
+      expect((await firefox.installExtension(extension)).id).toBe(addonId);
       await use(firefox);
     } finally {
       await firefox.close();
