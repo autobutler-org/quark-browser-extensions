@@ -19,6 +19,8 @@ const decoys = {
   "clip-path:inset(100px)": "clip-path:inset(100px)",
   "clip-path:inset(0 100% 0 0)": "clip-path:inset(0 100% 0 0)",
   "clip-path:circle(1px)": "clip-path:circle(1px)",
+  "clip-path:circle(1px at right 10px bottom 10px)": "clip-path:circle(1px at right 10px bottom 10px)",
+  "clip-path:inset(calc(100% * 2))": "clip-path:inset(calc(100% * 2))",
 } as const;
 
 const decoyPage = (style: string) =>

@@ -371,10 +371,10 @@ describe("attachPicker", () => {
     const field = document.createElement("input");
     document.body.append(field);
     const picker = attachPicker(field, [], "localhost", { onPick: () => Promise.resolve(null) });
-    const css = [...(roots[0]?.adoptedStyleSheets ?? [])].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join("\n") ||
-      (roots[0]?.querySelector("style")?.textContent ?? "");
-    expect(css).toContain("prefers-color-scheme: light");
-    expect(css).toMatch(/max-width: calc\(100vw - 16px\)/);
+    const rules = (roots[0]?.adoptedStyleSheets ?? []).flatMap((sheet) => [...sheet.cssRules]);
+    const panel = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".panel") as CSSStyleRule;
+    expect(rules.map((rule) => rule.cssText).join("\n")).toContain("prefers-color-scheme: light");
+    expect(panel.style.maxWidth).toBe("calc(-16px + 100vw)");
     picker.destroy();
   });
 });
