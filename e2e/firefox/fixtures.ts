@@ -41,8 +41,11 @@ export const test = base.extend<Fixtures>({
       browser: "firefox",
       executablePath: await firefoxPath(),
       headless: process.env.HEADED ? false : true,
-      // BiDi refuses to navigate to moz-extension:// pages without it.
+      // BiDi refuses to navigate to moz-extension:// pages without system access.
+      // Firefox 159 moved this from the CLI flag to MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1;
+      // keep both so older and newer Firefox builds both work.
       args: ["--remote-allow-system-access"],
+      env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
       extraPrefsFirefox: { "extensions.webextensions.uuids": JSON.stringify({ [addonId]: uuid }) },
     });
     try {
