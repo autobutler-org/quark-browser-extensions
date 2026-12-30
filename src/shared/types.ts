@@ -1,3 +1,7 @@
+export const matchModes = ["baseDomain", "host", "origin", "startsWith", "never"] as const;
+
+export type MatchMode = (typeof matchModes)[number];
+
 // What the worker keeps of a decrypted entry for listing and matching: no password and no one-time code secret.
 export type EntrySummary = Readonly<{
   id: number;
@@ -6,6 +10,8 @@ export type EntrySummary = Readonly<{
   urlHost: string;
   folderId: number | null;
   updatedAt: string;
+  // How the entry's URL is matched against a page (autobutler-org/quark#3207); absent means baseDomain.
+  matchMode?: MatchMode;
   // Whether the entry has a one-time code.
   hasTotp?: boolean;
 }>;
@@ -15,6 +21,7 @@ export type EntryDetail = Readonly<{
   name: string;
   url: string;
   urlHost: string;
+  matchMode?: MatchMode;
   username: string;
   password: string;
   totpSecret: string;
@@ -42,6 +49,7 @@ export type Settings = Readonly<{
   lockOnIdle: boolean;
   idleMinutes: IdleMinutes;
   welcomeSeen: boolean;
+  equivalentDomains: readonly (readonly string[])[];
 }>;
 
 export type BooleanSetting = {
@@ -56,6 +64,7 @@ export const defaultSettings: Settings = {
   lockOnIdle: false,
   idleMinutes: 15,
   welcomeSeen: false,
+  equivalentDomains: [],
 };
 
 export type LegacyUpgrade = Readonly<{ server: string; username: string }>;

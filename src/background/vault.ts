@@ -2,7 +2,7 @@ import type { Api, SignedIn, StoredItem } from "../shared/api";
 import { fromBase64, toBase64, type DeriveKeys } from "../shared/authKey";
 import { deriveKeys, standardCost } from "../shared/deriveAuthKey";
 import { parseOtpSecret } from "../shared/totp";
-import { err, ok, type Connection, type Credentials, type EntryDetail, type EntrySummary, type Result } from "../shared/types";
+import { err, matchModes, ok, type Connection, type Credentials, type EntryDetail, type EntrySummary, type MatchMode, type Result } from "../shared/types";
 import { isEntry, itemString, openItem, sealItem, unwrapVaultKey, urlHostOf, type VaultItem } from "../shared/vaultCrypto";
 import { clearOpenVault, loadOpenVault, saveOpenVault } from "./storage";
 
@@ -18,6 +18,12 @@ export type NewEntry = Credentials & Readonly<{ name: string; url: string }>;
 
 const folderIdOf = (item: VaultItem): number | null => (typeof item.folderId === "number" ? item.folderId : null);
 
+// Missing or unknown matchMode (from an older or newer client) reads as baseDomain, matching the Quark app (#3207).
+const matchModeOf = (item: VaultItem): MatchMode => {
+  const value = item.matchMode;
+  return typeof value === "string" && matchModes.some((mode) => mode === value) ? (value as MatchMode) : "baseDomain";
+};
+
 const summaryOf = (id: number, updatedAt: string, item: VaultItem): EntrySummary => {
   const url = itemString(item, "url");
   return {
@@ -27,6 +33,7 @@ const summaryOf = (id: number, updatedAt: string, item: VaultItem): EntrySummary
     urlHost: urlHostOf(url),
     folderId: folderIdOf(item),
     updatedAt,
+    matchMode: matchModeOf(item),
     hasTotp: parseOtpSecret(itemString(item, "totpSecret")) !== null,
   };
 };
@@ -38,6 +45,7 @@ const detailOf = (id: number, item: VaultItem): EntryDetail => {
     name: itemString(item, "name"),
     url,
     urlHost: urlHostOf(url),
+    matchMode: matchModeOf(item),
     username: itemString(item, "username"),
     password: itemString(item, "password"),
     totpSecret: itemString(item, "totpSecret"),

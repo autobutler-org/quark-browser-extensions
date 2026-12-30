@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { frameMayFill } from "../shared/hostMatch";
+import { frameMayFill, type MatchOptions } from "../shared/hostMatch";
 
 type Origins = Readonly<{ length: number; item: (index: number) => string | null }>;
 
@@ -37,14 +37,15 @@ export const fillDecision = (
   topUrl: string,
   entryUrl: string,
   entryHost: string,
+  options: MatchOptions = {},
 ): FillDecision => {
   if (!hasLoginFields) {
     return { kind: "silent" };
   }
-  if (!frameMayFill(href, href, entryUrl, entryHost)) {
+  if (!frameMayFill(href, href, entryUrl, entryHost, options)) {
     return isTop ? { kind: "refuse", reason: t("refuseWrongSite") } : { kind: "silent" };
   }
-  if (!frameMayFill(href, topUrl, entryUrl, entryHost)) {
+  if (!frameMayFill(href, topUrl, entryUrl, entryHost, options)) {
     return { kind: "refuse", reason: t("refuseEmbeddedInSite") };
   }
   return { kind: "ask" };

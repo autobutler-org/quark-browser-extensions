@@ -11,6 +11,9 @@ const serverName = "server";
 // Hashes of the accounts that have signed in with an auth key, which a legacy answer must never get the password
 // for again (docs/legacy-upgrade.md). Kept here because content scripts can delete storage.local's copy (#143).
 const keyedAccountsName = "keyedAccounts";
+// User-configured equivalent-domain groups (#36). Kept here rather than in storage.local because a content script
+// that wrote ["bank.example", "evil.example"] into storage.local would let evil.example fill bank.example's login.
+const equivalentDomainsName = "equivalentDomains";
 
 const opened = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
@@ -65,4 +68,16 @@ export const loadKeyedAccounts = async (): Promise<readonly string[] | null> => 
 
 export const saveKeyedAccounts = async (ids: readonly string[]): Promise<void> => {
   await inStore("readwrite", (store) => store.put([...ids], keyedAccountsName));
+};
+
+export const loadEquivalentDomains = async (): Promise<unknown> =>
+  inStore("readonly", (store) => store.get(equivalentDomainsName));
+
+export const saveEquivalentDomains = async (groups: readonly (readonly string[])[]): Promise<void> => {
+  await inStore("readwrite", (store) =>
+    store.put(
+      groups.map((group) => [...group]),
+      equivalentDomainsName,
+    ),
+  );
 };

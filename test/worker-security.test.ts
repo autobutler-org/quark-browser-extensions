@@ -1,6 +1,7 @@
 import { openVault, vaultFetch } from "./fakeVault";
 import { extensionId, extensionUrl, fakeChrome } from "./fakeChrome";
 import type { PageCommand } from "../src/shared/messages";
+import { defaultSettings } from "../src/shared/types";
 
 const connection = { server: "https://quark.local", token: "secret-token" };
 const popup: chrome.runtime.MessageSender = { id: extensionId, url: `${extensionUrl}popup.html` };
@@ -190,5 +191,72 @@ describe("a connection planted in storage.local", () => {
     const fetchSpy = await startWorker(() => Promise.resolve(json(200, {})));
     expect(await fake.send({ type: "state" }, popup)).toEqual({ kind: "disconnected" });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("ignores equivalentDomains planted in storage.local by a content script", async () => {
+    fake.chrome.storage.local.items.set("settings", {
+      equivalentDomains: [["github.com", "evil.example"]],
+    });
+    await startWorker(vaultFetch([entry]));
+    await openVault(fake.chrome.storage.session, connection.server);
+    fake.chrome.storage.session.items.set("connection", connection);
+    const evilFrame = {
+      id: extensionId,
+      url: "https://evil.example/login",
+      frameId: 0,
+      tab: { id: tabId } as chrome.tabs.Tab,
+    } satisfies chrome.runtime.MessageSender;
+    expect(await fake.send({ type: "fillFromPage", entryId: 1 }, evilFrame)).toEqual({
+      ok: false,
+      error: { kind: "refused", reason: "This login doesn't belong to this site." },
+    });
+  });
+
+  it("fills across equivalent domains saved from extension pages and scopes FillCommand to the matching group", async () => {
+    const sent: { tabId: number; message: PageCommand }[] = [];
+    fake.chrome.tabs.sendMessage = ((tabIdArg: number, message: PageCommand) => {
+      sent.push({ tabId: tabIdArg, message });
+      if (message.type === "whereAmI") {
+        return Promise.resolve("https://gh-mirror.example/login");
+      }
+      return Promise.resolve({ ok: true, value: null });
+    }) as unknown as typeof fake.chrome.tabs.sendMessage;
+    await startWorker(vaultFetch([entry]));
+    await openVault(fake.chrome.storage.session, connection.server);
+    fake.chrome.storage.session.items.set("connection", connection);
+    await fake.send(
+      {
+        type: "saveSettings",
+        settings: {
+          ...defaultSettings,
+          equivalentDomains: [
+            ["github.com", "gh-mirror.example"],
+            ["private.local", "192.168.1.1"],
+          ],
+        },
+      },
+      popup,
+    );
+    expect(fake.chrome.storage.local.items.get("settings")).not.toHaveProperty("equivalentDomains");
+    const mirrorFrame = {
+      id: extensionId,
+      url: "https://gh-mirror.example/login",
+      frameId: 0,
+      tab: { id: tabId } as chrome.tabs.Tab,
+    } satisfies chrome.runtime.MessageSender;
+    expect(await fake.send({ type: "fillFromPage", entryId: 1 }, mirrorFrame)).toEqual({
+      ok: true,
+      value: { username: "octocat", password: "hunter2-secret", autoSubmit: false },
+    });
+    expect(await fake.send({ type: "fillInTab", tabId, entryId: 1 }, popup)).toEqual({ ok: true, value: null });
+    const fill = sent.find((s) => s.message.type === "fill");
+    expect(fill?.message).toEqual({
+      type: "fill",
+      entryId: 1,
+      entryUrl: "https://github.com/login",
+      entryHost: "github.com",
+      equivalentDomains: [["github.com", "gh-mirror.example"]],
+      topUrl: "https://gh-mirror.example/login",
+    });
   });
 });

@@ -9,7 +9,7 @@ import {
   serverTransport,
   type SiteMatch,
 } from "../shared/host";
-import { frameMayFill, matchEntries } from "../shared/hostMatch";
+import { equivalentGroupsFor, frameMayFill, matchEntries } from "../shared/hostMatch";
 import type { Hello, PageCommand, PageReply, Request, Responses } from "../shared/messages";
 import { err, ok, type Connection, type EntrySummary, type Result, type Settings, type VaultState } from "../shared/types";
 import { defaultPlan, drawPassword, generateFor, sanePlan, type PasswordPlan } from "../shared/password";
@@ -141,8 +141,8 @@ const entries = (touch = false): Promise<Result<readonly EntrySummary[]>> =>
   });
 
 const matchesFor = async (pageUrl: string): Promise<Result<readonly SiteMatch[]>> => {
-  const result = await entries();
-  return result.ok ? ok(matchEntries(result.value, pageUrl, (found) => found.url)) : result;
+  const [result, settings] = await Promise.all([entries(), loadSettings()]);
+  return result.ok ? ok(matchEntries(result.value, pageUrl, (found) => found.url, settings.equivalentDomains)) : result;
 };
 
 const entryDetail = (entryId: number) => withConnection((conn) => vault.entry(conn, entryId));
@@ -168,10 +168,11 @@ const fillFromPage = async (
     manualGrants.delete(grant.tabId);
     return ok({ username: entry.value.username, password: entry.value.password, autoSubmit: false });
   }
-  if (!frameMayFill(pageUrl, pageUrl, entry.value.url, entry.value.urlHost)) {
+  const matchOptions = { matchMode: entry.value.matchMode, equivalentDomains: settings.equivalentDomains };
+  if (!frameMayFill(pageUrl, pageUrl, entry.value.url, entry.value.urlHost, matchOptions)) {
     return refused(t("refuseWrongSite"));
   }
-  if (!frameMayFill(pageUrl, topUrl, entry.value.url, entry.value.urlHost)) {
+  if (!frameMayFill(pageUrl, topUrl, entry.value.url, entry.value.urlHost, matchOptions)) {
     return refused(embeddedRefusal(topUrl));
   }
   // A subframe gets the login only if its <iframe>, and each one above it, is shown in its parent (#141).
@@ -183,7 +184,8 @@ const fillFromPage = async (
 };
 
 const otpFor = async (entryId: number, sender: Sender | null): Promise<Responses["otp"]> => {
-  const [entry, topUrl] = await Promise.all([
+  const [settings, entry, topUrl] = await Promise.all([
+    loadSettings(),
     entryDetail(entryId),
     sender === null ? Promise.resolve("") : topFrameUrl(sender),
   ]);
@@ -191,10 +193,11 @@ const otpFor = async (entryId: number, sender: Sender | null): Promise<Responses
     return entry;
   }
   const pageUrl = sender?.url ?? "";
-  if (sender !== null && !frameMayFill(pageUrl, pageUrl, entry.value.url, entry.value.urlHost)) {
+  const matchOptions = { matchMode: entry.value.matchMode, equivalentDomains: settings.equivalentDomains };
+  if (sender !== null && !frameMayFill(pageUrl, pageUrl, entry.value.url, entry.value.urlHost, matchOptions)) {
     return refused(t("refuseWrongSite"));
   }
-  if (sender !== null && !frameMayFill(pageUrl, topUrl, entry.value.url, entry.value.urlHost)) {
+  if (sender !== null && !frameMayFill(pageUrl, topUrl, entry.value.url, entry.value.urlHost, matchOptions)) {
     return refused(embeddedRefusal(topUrl));
   }
   const params = parseOtpSecret(entry.value.totpSecret);
@@ -204,18 +207,22 @@ const otpFor = async (entryId: number, sender: Sender | null): Promise<Responses
 // Credentials never ride on this message, because it reaches every frame in the tab. The frame that has the
 // login form asks for them with fillFromPage, which checks that frame's own URL in the worker.
 const fillInTab = async (tabId: number, entryId: number): Promise<Responses["fillInTab"]> => {
-  const [entry, topUrl] = await Promise.all([
+  const [settings, entry, topUrl] = await Promise.all([
+    loadSettings(),
     entryDetail(entryId),
     tabTopUrl(tabId),
   ]);
   if (!entry.ok) {
     return entry;
   }
+  const equivalent = equivalentGroupsFor(entry.value.urlHost, settings.equivalentDomains);
   const command: PageCommand = {
     type: "fill",
     entryId,
     entryUrl: entry.value.url,
     entryHost: entry.value.urlHost,
+    ...(entry.value.matchMode !== undefined && entry.value.matchMode !== "baseDomain" ? { matchMode: entry.value.matchMode } : {}),
+    ...(equivalent.length > 0 ? { equivalentDomains: equivalent } : {}),
     topUrl,
   };
   try {
@@ -233,7 +240,8 @@ const fillInTab = async (tabId: number, entryId: number): Promise<Responses["fil
 // comes from the browser, and must still be on the host the user confirmed. Only frame 0 hears about it, and it
 // collects the credentials with fillFromPage under a one-time grant.
 const fillAnyway = async (tabId: number, entryId: number, pageHost: string): Promise<Responses["fillAnyway"]> => {
-  const [entry, tab] = await Promise.all([
+  const [settings, entry, tab] = await Promise.all([
+    loadSettings(),
     entryDetail(entryId),
     chrome.tabs.get(tabId).catch(() => undefined),
   ]);
@@ -245,7 +253,12 @@ const fillAnyway = async (tabId: number, entryId: number, pageHost: string): Pro
   if (refusal !== null) {
     return refused(refusal);
   }
-  if (frameMayFill(tabUrl, tabUrl, entry.value.url, entry.value.urlHost)) {
+  if (
+    frameMayFill(tabUrl, tabUrl, entry.value.url, entry.value.urlHost, {
+      matchMode: entry.value.matchMode,
+      equivalentDomains: settings.equivalentDomains,
+    })
+  ) {
     return fillInTab(tabId, entryId);
   }
   const grant = grantFor(tabId, entryId, tabUrl, Date.now());
@@ -487,7 +500,10 @@ const forExtensionPages: ExtensionPageHandlers = {
   neverSaveList: () => loadNeverSave(),
   removeNeverSave: (request) => loadNeverSave().then((hosts) => saveNeverSave(hosts.filter((host) => host !== request.host))),
   settings: () => loadSettings(),
-  saveSettings: (request) => saveSettings(request.settings).then(applyIdleInterval),
+  saveSettings: (request) => {
+    menuOrigin = null;
+    return saveSettings(request.settings).then(applyIdleInterval);
+  },
 };
 
 const forContentScripts: ContentScriptHandlers = {
@@ -569,7 +585,9 @@ export const main = (): void => {
   });
 
   chrome.idle.onStateChanged.addListener((state) => void onIdleState(state));
-  void loadSettings().then(applyIdleInterval);
+  void loadSettings()
+    .then(applyIdleInterval)
+    .catch(() => undefined);
 
   chrome.runtime.onMessage.addListener((request: Request, sender, sendResponse) => {
     const self = { id: chrome.runtime.id, pagesUrl: chrome.runtime.getURL("") };

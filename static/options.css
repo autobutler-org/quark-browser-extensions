@@ -71,6 +71,24 @@ select:disabled {
   opacity: 0.6;
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--input);
+  color: inherit;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  resize: vertical;
+  font: inherit;
+}
+
 .card .mono {
   overflow-wrap: anywhere;
 }

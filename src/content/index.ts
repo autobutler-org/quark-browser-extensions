@@ -225,6 +225,7 @@ const handleFill = (command: FillCommand): PageReply | Promise<PageReply> | null
     topUrl(command.topUrl),
     command.entryUrl,
     command.entryHost,
+    { matchMode: command.matchMode, equivalentDomains: command.equivalentDomains },
   );
   switch (decision.kind) {
     case "silent":

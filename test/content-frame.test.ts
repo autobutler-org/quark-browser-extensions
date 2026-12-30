@@ -67,4 +67,17 @@ describe("fillDecision", () => {
     expect(decide(false, "https://github.com/login", "https://evil.example/")).toMatchObject({ kind: "refuse" });
     expect(decide(false, "https://github.com/login", "")).toMatchObject({ kind: "refuse" });
   });
+
+  it("honours matchMode and equivalentDomains", () => {
+    expect(
+      fillDecision(true, true, "https://sub.github.com/login", "https://sub.github.com/login", entryUrl, entryHost, {
+        matchMode: "host",
+      }),
+    ).toMatchObject({ kind: "refuse" });
+    expect(
+      fillDecision(true, true, "https://youtube.com/login", "https://youtube.com/login", "https://google.com/login", "google.com", {
+        equivalentDomains: [["google.com", "youtube.com"]],
+      }),
+    ).toEqual({ kind: "ask" });
+  });
 });

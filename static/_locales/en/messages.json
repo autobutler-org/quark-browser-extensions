@@ -580,6 +580,18 @@
   "optionsNeverSaveNone": {
     "message": "None yet. Choose \"Never for this site\" when Quark Vault offers to save a login."
   },
+  "optionsEquivalentDomains": {
+    "message": "Equivalent domains"
+  },
+  "optionsEquivalentDomainsHint": {
+    "message": "Treat domains on the same line as one site when matching logins. Separate domains with commas."
+  },
+  "optionsEquivalentDomainsPlaceholder": {
+    "message": "google.com, youtube.com"
+  },
+  "optionsEquivalentDomainsSaved": {
+    "message": "Saved"
+  },
   "optionsServerAutoLock": {
     "message": "The vault also locks after 15 minutes unused, as in the Quark app, and whenever the browser quits."
   },
