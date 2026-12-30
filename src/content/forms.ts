@@ -555,22 +555,32 @@ const findCanvases = (scope: ParentNode): readonly HTMLCanvasElement[] =>
     ...(element.shadowRoot === null ? [] : findCanvases(element.shadowRoot)),
   ]);
 
-// The page's <canvas> elements, open shadow roots included, found once per pass.
-const canvases = (doc: Document): readonly HTMLCanvasElement[] => {
-  const found = pass?.canvases.get(doc) ?? findCanvases(doc);
-  pass?.canvases.set(doc, found);
+// The <canvas> elements inside a Flutter glass pane (open shadow root included), found once per pass.
+const flutterCanvases = (field: Element): readonly HTMLCanvasElement[] => {
+  const semantics = field.closest("flt-semantics-host");
+  const view = semantics?.closest("flutter-view") ?? null;
+  const pane = view?.querySelector("flt-glass-pane") ?? null;
+  if (pane === null) {
+    return [];
+  }
+  const scope: ParentNode = pane.shadowRoot ?? pane;
+  const found = pass?.canvases.get(field.ownerDocument) ?? findCanvases(scope);
+  pass?.canvases.set(field.ownerDocument, found);
   return found;
 };
 
-// Whether a transparent field is typed into through a canvas that paints it (#159). Flutter web draws the whole
-// app, fields included, into a <canvas>, and lays its semantics tree over it, made invisible as a whole with
-// filter: opacity(0%): the <input> the user types into is transparent, but sits on the field the user sees. It
-// counts as shown when every probe of a hit test lands on the field itself, so a click anywhere on it reaches
-// it, and a canvas the user can see lies under the whole of it. A decoy faded out over the page has nothing
-// painted under it, and one under something else that takes the clicks isn't where the user types. Without
-// layout (jsdom) there is nothing to test against, and a faded field stays hidden.
+// Whether a transparent field is typed into through Flutter's canvas (#159). Flutter web draws the whole app,
+// fields included, into a <canvas> inside <flt-glass-pane>, and lays its semantics tree over it under
+// <flt-semantics-host>, made invisible as a whole with filter: opacity(0%). Only inputs inside that Flutter
+// structure qualify: an ordinary page with a <canvas> behind transparent inputs stays refused. Every probe of a
+// hit test must land on the field itself, and a visible canvas in the glass pane must lie under the whole of it.
+// Without layout (jsdom) there is nothing to test against, and a faded field stays hidden.
 const overCanvas = (field: Element): boolean => {
   if (!("checkVisibility" in field)) {
+    return false;
+  }
+  const glassCanvases = flutterCanvases(field);
+  if (glassCanvases.length === 0) {
     return false;
   }
   const hits = probeHits(field);
@@ -578,7 +588,7 @@ const overCanvas = (field: Element): boolean => {
     return false;
   }
   const box = field.getBoundingClientRect();
-  return canvases(field.ownerDocument).some((canvas) => {
+  return glassCanvases.some((canvas) => {
     const under = canvas.getBoundingClientRect();
     return (
       under.left <= box.left &&

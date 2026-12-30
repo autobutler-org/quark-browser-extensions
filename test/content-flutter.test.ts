@@ -229,4 +229,21 @@ describe("transparent fields that nothing shows the user", () => {
       over = { element: cover, box: { left: 600, top: 0, width: 680, height: 800 } };
     });
   });
+
+  it("refuses transparent fields over a plain canvas outside Flutter's semantics host", async () => {
+    await refused(() => {
+      document.body.innerHTML =
+        '<canvas width="1280" height="800"></canvas><form><input data-fx="user" type="text" autocomplete="username" style="opacity: 0"><input data-fx="pw" type="password" style="opacity: 0"></form>';
+    });
+  });
+
+  it("refuses transparent fields outside flt-semantics-host even beside a flutter-view", async () => {
+    await refused(() => {
+      const stray = document.createElement("form");
+      stray.innerHTML =
+        '<input data-fx="user" type="text" autocomplete="username" style="opacity: 0"><input data-fx="pw" type="password" style="opacity: 0">';
+      document.querySelector("flt-semantics-host")?.remove();
+      document.body.append(stray);
+    });
+  });
 });
