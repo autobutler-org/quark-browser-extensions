@@ -77,3 +77,78 @@ for (const [kind, style] of Object.entries(decoys)) {
     });
   });
 }
+
+test.describe("transparent fields over a plain canvas", () => {
+  // A page with no visible login fields shows no badge, so it is opened without waiting for one.
+  const openPage = async (
+    context: import("@playwright/test").BrowserContext,
+    popup: import("@playwright/test").Page,
+    url: string,
+  ) => {
+    const page = await context.newPage();
+    await page.goto(url);
+    const tabId = await popup.evaluate(async () => Math.max(...(await chrome.tabs.query({})).map((tab) => tab.id!)));
+    return { page, tabId };
+  };
+
+  const canvasTrap = (paintScript: string) =>
+    html(
+      `<div style="position:relative;width:400px;height:200px">
+<canvas id="c" width="400" height="200" style="position:absolute;inset:0;width:400px;height:200px"></canvas>
+<form id="bait" style="position:absolute;inset:0">
+  <input id="bait-user" type="text" autocomplete="username" style="position:absolute;left:20px;top:20px;width:300px;height:40px;opacity:0">
+  <input id="bait-pw" type="password" style="position:absolute;left:20px;top:80px;width:300px;height:40px;opacity:0">
+</form>
+</div>
+<script>${paintScript}</script>`,
+    );
+
+  for (const [label, script] of [
+    ["blank canvas", ""],
+    [
+      "canvas painted as another control",
+      'const ctx = document.getElementById("c").getContext("2d"); ctx.fillStyle = "#eee"; ctx.fillRect(0, 0, 400, 200); ctx.fillStyle = "#111"; ctx.fillText("Continue", 40, 60);',
+    ],
+  ] as const) {
+    test(`refuses transparent login fields over a ${label}`, async ({ context, popup, quark, site }) => {
+      const url = `${site}/hostile/canvas-decoy`;
+      await serve(context, url, canvasTrap(script));
+      const { page, tabId } = await openPage(context, popup, url);
+      await settle(page);
+      const fill: unknown = await popup.evaluate(
+        ([id, entryId]) => chrome.runtime.sendMessage({ type: "fillInTab", tabId: id, entryId }),
+        [tabId, quark.seed.local],
+      );
+      expect(fill).toMatchObject({ ok: false });
+      expect(
+        await page.evaluate(() => [
+          (document.getElementById("bait-user") as HTMLInputElement).value,
+          (document.getElementById("bait-pw") as HTMLInputElement).value,
+        ]),
+      ).toEqual(["", ""]);
+    });
+  }
+
+  test("refuses transparent login fields over a canvas inside a visible same-origin iframe", async ({
+    context,
+    popup,
+    quark,
+    site,
+  }) => {
+    const frameUrl = `${site}/hostile/canvas-frame`;
+    const topUrl = `${site}/hostile/canvas-frame-host`;
+    await serve(context, frameUrl, canvasTrap(""));
+    await serve(context, topUrl, html(`<iframe id="f" src="${frameUrl}" style="width:450px;height:250px;border:0"></iframe>`));
+    const { page, tabId } = await openPage(context, popup, topUrl);
+    const frame = page.frameLocator("#f");
+    await expect.poll(() => frame.locator("#bait-pw").count()).toBe(1);
+    await settle(page);
+    const fill: unknown = await popup.evaluate(
+      ([id, entryId]) => chrome.runtime.sendMessage({ type: "fillInTab", tabId: id, entryId }),
+      [tabId, quark.seed.local],
+    );
+    expect(fill).toMatchObject({ ok: false });
+    await expect(frame.locator("#bait-user")).toHaveValue("");
+    await expect(frame.locator("#bait-pw")).toHaveValue("");
+  });
+});
