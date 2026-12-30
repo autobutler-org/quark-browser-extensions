@@ -1,6 +1,6 @@
 import { hostOf, isFallback, isSecurePage, mayHaveOtp, normalizeServer, primaryMatches, searchEntries } from "../src/shared/host";
 import { frameMayFill, hostMatches, matchEntries, mayFill } from "../src/shared/hostMatch";
-import type { EntrySummary } from "../src/shared/types";
+import type { EntrySummary, MatchMode } from "../src/shared/types";
 
 const entry = (id: number, name: string, urlHost: string): EntrySummary => ({
   id,
@@ -402,5 +402,99 @@ describe("public suffix list", () => {
     expect(frameMayFill("https://a.github.io/", "https://b.github.io/", "https://a.github.io", "a.github.io")).toBe(false);
     expect(matchEntries([entry(1, "Pages", "github.io")], "https://evil.github.io/")).toEqual([]);
     expect(matchEntries([entry(1, "Shop", "example.co.uk")], "https://www.example.co.uk/").map((e) => e.id)).toEqual([1]);
+  });
+});
+
+describe("matchMode", () => {
+  const withMode = (id: number, name: string, url: string, urlHost: string, matchMode: MatchMode): EntrySummary => ({
+    ...entry(id, name, urlHost),
+    url,
+    matchMode,
+  });
+
+  it("matches exact host only in host mode (no subdomains)", () => {
+    const entries = [withMode(1, "Admin", "https://example.com/login", "example.com", "host")];
+    expect(matchEntries(entries, "https://example.com/account").map((e) => e.kind)).toEqual(["exact"]);
+    expect(matchEntries(entries, "https://sub.example.com/")).toEqual([]);
+    expect(matchEntries(entries, "https://www.example.com/")).toEqual([]);
+    expect(matchEntries(entries, "https://example.com:8443/").map((e) => e.kind)).toEqual(["otherPort"]);
+    expect(matchEntries(entries, "http://example.com/").map((e) => e.kind)).toEqual(["otherScheme"]);
+    expect(mayFill("https://example.com/login", "https://example.com/login", "example.com", { matchMode: "host" })).toBe(true);
+    expect(mayFill("https://sub.example.com/login", "https://example.com/login", "example.com", { matchMode: "host" })).toBe(false);
+    expect(mayFill("http://example.com/login", "https://example.com/login", "example.com", { matchMode: "host" })).toBe(false);
+  });
+
+  it("matches exact scheme, host and port only in origin mode (no fallbacks)", () => {
+    const entries = [withMode(1, "NAS", "http://localhost:8080/login", "localhost", "origin")];
+    expect(matchEntries(entries, "http://localhost:8080/settings").map((e) => e.kind)).toEqual(["exact"]);
+    expect(matchEntries(entries, "http://localhost:9090/")).toEqual([]);
+    expect(matchEntries(entries, "https://localhost:8080/")).toEqual([]);
+    expect(matchEntries(entries, "http://sub.localhost:8080/")).toEqual([]);
+    expect(mayFill("http://localhost:8080/a", "http://localhost:8080/login", "localhost", { matchMode: "origin" })).toBe(true);
+    expect(mayFill("http://localhost:9090/a", "http://localhost:8080/login", "localhost", { matchMode: "origin" })).toBe(false);
+  });
+
+  it("matches URL prefix within the same origin in startsWith mode", () => {
+    const entries = [withMode(1, "Admin", "https://example.com/admin", "example.com", "startsWith")];
+    expect(matchEntries(entries, "https://example.com/admin").map((e) => e.kind)).toEqual(["exact"]);
+    expect(matchEntries(entries, "https://example.com/admin/login").map((e) => e.kind)).toEqual(["exact"]);
+    expect(matchEntries(entries, "https://example.com/admin?next=1").map((e) => e.kind)).toEqual(["exact"]);
+    expect(matchEntries(entries, "https://example.com/user")).toEqual([]);
+    expect(matchEntries(entries, "https://example.com.evil.com/admin")).toEqual([]);
+    expect(matchEntries(entries, "http://example.com/admin")).toEqual([]);
+    expect(matchEntries(entries, "https://example.com:8443/admin")).toEqual([]);
+    expect(mayFill("https://example.com/admin/x", "https://example.com/admin", "example.com", { matchMode: "startsWith" })).toBe(true);
+    expect(mayFill("https://example.com/other", "https://example.com/admin", "example.com", { matchMode: "startsWith" })).toBe(false);
+    expect(mayFill("https://example.com/admin", "", "example.com", { matchMode: "startsWith" })).toBe(false);
+  });
+
+  it("never matches or auto-fills in never mode", () => {
+    const entries = [withMode(1, "Manual", "https://example.com/login", "example.com", "never")];
+    expect(matchEntries(entries, "https://example.com/login")).toEqual([]);
+    expect(mayFill("https://example.com/login", "https://example.com/login", "example.com", { matchMode: "never" })).toBe(false);
+    expect(frameMayFill("https://example.com/login", "https://example.com/", "https://example.com/login", "example.com", { matchMode: "never" })).toBe(false);
+  });
+});
+
+describe("equivalent domains", () => {
+  const groups = [
+    ["google.com", "youtube.com"],
+    ["192.168.1.1", "router.local"],
+  ] as const;
+
+  it("matches domains in the same group and their subdomains", () => {
+    expect(hostMatches("google.com", "youtube.com", groups)).toBe(true);
+    expect(hostMatches("accounts.google.com", "music.youtube.com", groups)).toBe(true);
+    expect(hostMatches("youtube.com", "google.com", groups)).toBe(true);
+    expect(hostMatches("google.com", "router.local", groups)).toBe(false);
+  });
+
+  it("supports pairing an IP address with a hostname", () => {
+    expect(hostMatches("192.168.1.1", "router.local", groups)).toBe(true);
+    expect(hostMatches("router.local", "192.168.1.1", groups)).toBe(true);
+    expect(hostMatches("192.168.1.2", "router.local", groups)).toBe(false);
+  });
+
+  it("ignores public and private suffixes so a group cannot act as a wildcard", () => {
+    const badGroups = [
+      ["github.io", "example.com"],
+      ["com", "net"],
+    ] as const;
+    expect(hostMatches("a.github.io", "example.com", badGroups)).toBe(false);
+    expect(hostMatches("a.com", "b.net", badGroups)).toBe(false);
+  });
+
+  it("applies to matchEntries, mayFill and frameMayFill", () => {
+    const entries = [{ ...entry(1, "Google", "google.com"), url: "https://google.com/signin" }];
+    expect(matchEntries(entries, "https://www.youtube.com/", (e) => e.url, groups).map((e) => ({ id: e.id, kind: e.kind }))).toEqual([
+      { id: 1, kind: "site" },
+    ]);
+    expect(mayFill("https://www.youtube.com/", "https://google.com/signin", "google.com", { equivalentDomains: groups })).toBe(true);
+    expect(mayFill("http://www.youtube.com/", "https://google.com/signin", "google.com", { equivalentDomains: groups })).toBe(false);
+    expect(
+      frameMayFill("https://accounts.google.com/frame", "https://www.youtube.com/", "https://google.com/signin", "google.com", {
+        equivalentDomains: groups,
+      }),
+    ).toBe(true);
   });
 });

@@ -54,6 +54,7 @@ Content scripts can **write** `storage.local` as well as read it. If the worker 
 - The worker connects only to a server from a sealed record that decrypts with the key in IndexedDB, or from a sign-in on the extension's own pages (`connect`, which the gate accepts only from them). The sealed record's server is bound in as associated data, so it can't be swapped without failing to decrypt.
 - A plaintext `connection` in `storage.local` is never used. The worker deletes it when it next restores the session, and never deletes the real sealed record or its key because of it.
 - The address the popup shows comes from the live connection. When signed out, it is the last address signed in to, which the worker keeps in the extension's IndexedDB next to the seal key, not in `storage.local`.
+- User-configured equivalent domains (`equivalentDomains`, #36) live in the same IndexedDB store and are never read from `storage.local`, so a content script can't pair a victim's domain with an attacker's. Public and private suffixes on the public suffix list (such as `com` or `github.io`) are also ignored in equivalent-domain groups.
 
 A content script can still delete or corrupt `sealedConnection`, which signs you out. It can't sign you in somewhere else.
 

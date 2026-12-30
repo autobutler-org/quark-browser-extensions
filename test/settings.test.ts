@@ -1,5 +1,5 @@
 import { idleAction, detectionIntervalSeconds } from "../src/background/idle";
-import { decodeSettings } from "../src/shared/settings";
+import { decodeSettings, formatEquivalentDomains, parseEquivalentDomains } from "../src/shared/settings";
 import { defaultSettings } from "../src/shared/types";
 
 describe("decodeSettings", () => {
@@ -18,6 +18,34 @@ describe("decodeSettings", () => {
 
   it("keeps an allowed idle time", () => {
     expect(decodeSettings({ idleMinutes: 30 }).idleMinutes).toBe(30);
+  });
+
+  it("sanitizes equivalentDomains groups", () => {
+    expect(
+      decodeSettings({
+        equivalentDomains: [
+          ["Google.com.", "youtube.com", "google.com"],
+          ["onlyone.com"],
+          ["bad/path", "has:8080", "ok.com", 42],
+          ["::1", "localhost"],
+          "not-an-array",
+        ],
+      }).equivalentDomains,
+    ).toEqual([
+      ["google.com", "youtube.com"],
+      ["[::1]", "localhost"],
+    ]);
+  });
+});
+
+describe("equivalent domain text helpers", () => {
+  it("parses and formats lines of comma- or space-separated domains", () => {
+    const parsed = parseEquivalentDomains("Google.com, youtube.com\n\n192.168.1.1 router.local\nsingle.example\n");
+    expect(parsed).toEqual([
+      ["google.com", "youtube.com"],
+      ["192.168.1.1", "router.local"],
+    ]);
+    expect(formatEquivalentDomains(parsed)).toBe("google.com, youtube.com\n192.168.1.1, router.local");
   });
 });
 

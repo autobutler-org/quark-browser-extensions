@@ -381,6 +381,22 @@ describe("the options page", () => {
     expect(app.querySelector("#never-save")?.textContent).toContain("None yet.");
   });
 
+  it("saves normalized equivalent domain groups", async () => {
+    const app = await openOptions();
+    const input = app.querySelector<HTMLTextAreaElement>("#equivalent-domains-input")!;
+    input.value = "Google.com, youtube.com\n192.168.1.1, router.local\nonlyone.com";
+    app.querySelector<HTMLFormElement>("#equivalent-domains form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(worker.settings.equivalentDomains).toEqual([
+      ["google.com", "youtube.com"],
+      ["192.168.1.1", "router.local"],
+    ]);
+    expect(app.querySelector<HTMLTextAreaElement>("#equivalent-domains-input")?.value).toBe(
+      "google.com, youtube.com\n192.168.1.1, router.local",
+    );
+    expect(app.querySelector("#equivalent-domains [role='status']")?.textContent).toBe("Saved");
+  });
+
   it("lands on the other managers when linked there", async () => {
     Element.prototype.scrollIntoView = () => undefined;
     await openOptions("#others");

@@ -2,7 +2,7 @@ import type { SaveAction, SaveOffer } from "../background/save";
 import type { SiteMatch } from "./host";
 import type { CharClass } from "./password";
 import type { OtpCode } from "./totp";
-import type { Credentials, EntrySummary, Result, Settings, VaultState } from "./types";
+import type { Credentials, EntrySummary, MatchMode, Result, Settings, VaultState } from "./types";
 
 export type Request =
   | Readonly<{ type: "state" }>
@@ -77,6 +77,8 @@ export type FillCommand = Readonly<{
   entryId: number;
   entryUrl: string;
   entryHost: string;
+  matchMode?: MatchMode | undefined;
+  equivalentDomains?: readonly (readonly string[])[] | undefined;
   // The top frame's URL, verified by the service worker with frame 0. Frames use it only where
   // location.ancestorOrigins is missing (Firefox).
   topUrl?: string;

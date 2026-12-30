@@ -1,7 +1,15 @@
 import { fromBase64, toBase64 } from "../shared/authKey";
-import { decodeSettings } from "../shared/settings";
+import { decodeSettings, normalizeEquivalentDomains } from "../shared/settings";
 import type { Connection, Settings } from "../shared/types";
-import { createSealKey, deleteSealKey, loadLastServer, loadSealKey, saveLastServer } from "./sealKey";
+import {
+  createSealKey,
+  deleteSealKey,
+  loadEquivalentDomains,
+  loadLastServer,
+  loadSealKey,
+  saveEquivalentDomains,
+  saveLastServer,
+} from "./sealKey";
 
 const keys = {
   // Older builds kept the last server address here in storage.local. Content scripts can write that area, so
@@ -161,14 +169,30 @@ export const saveOpenVault = (vault: OpenVault): Promise<void> => chrome.storage
 
 export const clearOpenVault = (): Promise<void> => chrome.storage.session.remove(keys.vault);
 
+// Equivalent domains live in the extension's IndexedDB, never in storage.local: a content script can write
+// storage.local, and planting a pair there would widen which sites may fill an entry (#36).
 export const loadSettings = async (): Promise<Settings> => {
-  const stored = await chrome.storage.local.get(keys.settings);
-  return decodeSettings(stored[keys.settings]);
+  const [stored, equivalent] = await Promise.all([
+    chrome.storage.local.get(keys.settings),
+    loadEquivalentDomains().catch(() => undefined),
+  ]);
+  return {
+    ...decodeSettings(stored[keys.settings]),
+    equivalentDomains: normalizeEquivalentDomains(equivalent),
+  };
 };
 
 export const saveSettings = async (settings: Settings): Promise<Settings> => {
-  await chrome.storage.local.set({ [keys.settings]: settings });
-  return settings;
+  const normalized: Settings = {
+    ...decodeSettings(settings),
+    equivalentDomains: normalizeEquivalentDomains(settings.equivalentDomains),
+  };
+  const { equivalentDomains, ...localSettings } = normalized;
+  await Promise.all([
+    chrome.storage.local.set({ [keys.settings]: localSettings }),
+    saveEquivalentDomains(equivalentDomains).catch(() => undefined),
+  ]);
+  return normalized;
 };
 
 export const loadNeverSave = async (): Promise<readonly string[]> => {

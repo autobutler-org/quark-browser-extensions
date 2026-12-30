@@ -2,6 +2,7 @@ import { h } from "../shared/dom";
 import { stateText } from "../shared/errors";
 import { formatDuration, t } from "../shared/i18n";
 import { ask } from "../shared/messages";
+import { formatEquivalentDomains, parseEquivalentDomains } from "../shared/settings";
 import { idleMinuteChoices, type BooleanSetting, type IdleMinutes, type Settings, type VaultState } from "../shared/types";
 import { currentBrowser } from "../shared/platform";
 import { fillShortcut, shortcutHelp } from "../shared/shortcut";
@@ -105,6 +106,42 @@ const shortcutSection = (shortcut: string): HTMLElement => {
   );
 };
 
+let equivalentSaved = false;
+
+const equivalentDomainsSection = (settings: Settings): HTMLElement => {
+  const input = h("textarea", {
+    id: "equivalent-domains-input",
+    className: "mono",
+    rows: 4,
+    placeholder: t("optionsEquivalentDomainsPlaceholder"),
+    "aria-labelledby": "equivalent-domains-title",
+    "aria-describedby": "equivalent-domains-hint",
+  });
+  input.value = formatEquivalentDomains(settings.equivalentDomains);
+  const onSubmit = (event: Event): void => {
+    event.preventDefault();
+    equivalentSaved = true;
+    save({ ...settings, equivalentDomains: parseEquivalentDomains(input.value) });
+  };
+  return h(
+    "section",
+    { className: "card", id: "equivalent-domains" },
+    h("h2", { id: "equivalent-domains-title" }, t("optionsEquivalentDomains")),
+    h("p", { className: "muted small", id: "equivalent-domains-hint" }, t("optionsEquivalentDomainsHint")),
+    h(
+      "form",
+      { className: "stack", onsubmit: onSubmit },
+      input,
+      h(
+        "div",
+        { className: "row" },
+        h("button", { id: "equivalent-domains-save", className: "secondary", type: "submit" }, t("saveSave")),
+        equivalentSaved ? h("span", { className: "muted small", role: "status" }, t("optionsEquivalentDomainsSaved")) : null,
+      ),
+    ),
+  );
+};
+
 const neverSaveSection = (hosts: readonly string[]): HTMLElement =>
   h(
     "section",
@@ -173,6 +210,7 @@ const render = async (): Promise<void> => {
       ),
       lockingSection(settings),
       shortcutSection(shortcut),
+      equivalentDomainsSection(settings),
       neverSaveSection(neverSave),
       others,
       h("p", { className: "muted small" }, t("optionsServerAutoLock")),
