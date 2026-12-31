@@ -326,7 +326,7 @@ const offerFor = async (tabId: number): Promise<SaveOffer | null> => {
 const captured = async (sender: Sender, username: string, password: string): Promise<SaveOffer | null> => {
   const tabId = sender.tab?.id;
   const pageUrl = sender.url ?? "";
-  if (tabId === undefined || isNeverSaved(await loadNeverSave(), pageUrl)) {
+  if (tabId === undefined || (await loadConnection()) === null || isNeverSaved(await loadNeverSave(), pageUrl)) {
     return null;
   }
   pendings.set(tabId, capturedNow(pageUrl, { username, password }, Date.now()));
@@ -337,6 +337,10 @@ const myOffer = async (sender: Sender): Promise<SaveOffer | null> => {
   const tabId = sender.tab?.id;
   const pending = tabId === undefined ? null : freshPending(tabId);
   if (tabId === undefined || pending === null) {
+    return null;
+  }
+  if ((await loadConnection()) === null) {
+    pendings.delete(tabId);
     return null;
   }
   if (!relatedHosts(hostOf(pending.pageUrl), hostOf(sender.url ?? ""))) {
@@ -383,6 +387,13 @@ const resolveSave = async (tabId: number, action: SaveAction): Promise<Result<nu
 };
 
 const rebuildMenu = async (pageUrl: string): Promise<void> => {
+  if ((await loadConnection()) === null) {
+    if (menuOrigin !== null) {
+      menuOrigin = null;
+      await chrome.contextMenus.removeAll();
+    }
+    return;
+  }
   const origin = originOf(pageUrl);
   if (origin === menuOrigin) {
     return;
@@ -407,7 +418,7 @@ const openPopup = async (): Promise<void> => {
 };
 
 const onShortcut = async (tab: chrome.tabs.Tab | undefined): Promise<void> => {
-  if (tab?.id === undefined || tab.url === undefined) {
+  if (tab?.id === undefined || tab.url === undefined || (await loadConnection()) === null) {
     await openPopup();
     return;
   }
@@ -436,13 +447,19 @@ const onShortcut = async (tab: chrome.tabs.Tab | undefined): Promise<void> => {
 };
 
 const hello = async (sender: Sender): Promise<Hello> => {
-  const settings = await loadSettings();
+  const [settings, connection] = await Promise.all([loadSettings(), loadConnection()]);
+  if (connection === null) {
+    if (sender.tab?.id !== undefined && isTopFrame(sender)) {
+      await setBadge(sender.tab.id, 0, false);
+    }
+    return { settings, matches: [], connected: false };
+  }
   const result = await matchesFor(sender.url ?? "");
   const matches = result.ok ? result.value : [];
   if (sender.tab?.id !== undefined && isTopFrame(sender)) {
     await setBadge(sender.tab.id, primaryMatches(matches).length, settings.badge);
   }
-  return { settings, matches, connected: (await loadConnection()) !== null };
+  return { settings, matches, connected: true };
 };
 
 const connect = async (
@@ -473,6 +490,9 @@ const signOut = async (): Promise<Responses["signOut"]> => {
     await api.logout(connection);
   }
   forgetEntries();
+  pendings.clear();
+  menuOrigin = null;
+  await chrome.contextMenus.removeAll();
   await vault.lock();
   await clearConnection();
   return ok(await currentState());

@@ -45,6 +45,7 @@ type Kind = "signup" | "login" | "otp";
 // A Map, not a WeakMap: each scan destroys the pickers whose field the page has removed.
 const decorated = new Map<HTMLInputElement, Readonly<{ kind: Kind; handle: PickerHandle }>>();
 let hello: Promise<Hello | null> | null = null;
+let connected = false;
 
 // Kept only while the worker is connected: a failed or locked reply is asked again on the next scan with fields,
 // so a form shown after unlocking still gets its picker.
@@ -53,6 +54,7 @@ const greet = (): Promise<Hello | null> => {
     const asked = ask({ type: "hello" }).catch(() => null);
     hello = asked;
     void asked.then((reply) => {
+      connected = reply?.connected === true;
       if ((reply === null || !reply.connected) && hello === asked) {
         hello = null;
       }
@@ -146,7 +148,7 @@ const scan = async (): Promise<void> => {
     return;
   }
   const greeting = await greet();
-  if (greeting === null || !greeting.settings.inlineButton) {
+  if (greeting === null || !greeting.connected || !greeting.settings.inlineButton) {
     return;
   }
   changed.forEach(([field, kind]) => {
@@ -321,7 +323,7 @@ const offerSave = async (known: SaveOffer | null | undefined): Promise<void> => 
 let lastCapture = "";
 
 const capture = (form: HTMLFormElement | null): void => {
-  if (window !== window.top) {
+  if (!connected || window !== window.top) {
     return;
   }
   const credentials = capturedLogin(document, form);
@@ -401,7 +403,7 @@ export const main = (): void => {
   document.addEventListener(
     "focusin",
     (event) => {
-      if (event.target instanceof HTMLInputElement) {
+      if (connected && event.target instanceof HTMLInputElement) {
         void ask({ type: "fieldFocused" }).catch(() => null);
       }
     },
