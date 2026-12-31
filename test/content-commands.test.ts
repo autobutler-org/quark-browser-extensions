@@ -476,6 +476,20 @@ describe("inline buttons", () => {
     byTag("user").focus();
     expect(ofType("fieldFocused")).toHaveLength(1);
   });
+
+  it("stays idle on focus and submit when not connected to a Quark", async () => {
+    await setup("login-basic.html", (request) => (request.type === "hello" ? hello([], false) : null));
+    byTag("user").focus();
+    byTag("user").value = "alice@example.com";
+    byTag("pw").value = "typed-pass";
+    const form = byTag("pw").form;
+    form?.addEventListener("submit", (event) => event.preventDefault());
+    form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    expect(ofType("fieldFocused")).toEqual([]);
+    expect(ofType("captured")).toEqual([]);
+    expect(attached).toEqual([]);
+  });
 });
 
 describe("capturing a login to offer saving it", () => {

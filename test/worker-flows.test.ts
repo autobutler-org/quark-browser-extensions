@@ -419,6 +419,26 @@ describe("the context menu", () => {
     expect(menu.items.find((item) => item.title === "Fill Forum one")?.id).toBe("fill:3");
   });
 
+  it("builds no context menu and stores no captured login when disconnected", async () => {
+    await start({ signedIn: false });
+    await fake.send({ type: "fieldFocused" }, frame("https://forum.example/login", 0));
+    expect(menu.items).toEqual([]);
+    expect(
+      await fake.send({ type: "captured", username: "alice", password: "secret" }, frame("https://forum.example/login", 0)),
+    ).toBeNull();
+    expect(await fake.send({ type: "myOffer" }, frame("https://forum.example/login", 0))).toBeNull();
+  });
+
+  it("clears the context menu and pending login on sign out", async () => {
+    await start();
+    await fake.send({ type: "fieldFocused" }, frame("https://forum.example/login", 0));
+    expect(menu.items.length).toBeGreaterThan(0);
+    await fake.send({ type: "captured", username: "new-user", password: "new-pass" }, frame("https://newsite.example/login", 0));
+    await fake.send({ type: "signOut" }, popup);
+    expect(menu.items).toEqual([]);
+    expect(await fake.send({ type: "pendingOffer", tabId }, popup)).toBeNull();
+  });
+
   it("rebuilds only when the origin changes", async () => {
     await start();
     await fake.send({ type: "fieldFocused" }, frame("https://forum.example/login", 0));
