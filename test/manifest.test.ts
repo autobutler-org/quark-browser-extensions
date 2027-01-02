@@ -1,4 +1,5 @@
 // @vitest-environment node
+import pkg from "../package.json";
 import config from "../wxt.config";
 import { enMessages } from "./fakeChrome";
 
@@ -22,7 +23,9 @@ describe("manifest", () => {
     }
   });
 
-  it("leaves the version to WXT, which reads it from package.json", async () => {
+  it("leaves the version to WXT, which reads 0.1.0 and a browser-neutral description from package.json", async () => {
+    expect(pkg.version).toBe("0.1.0");
+    expect(pkg.description).toBe("Fill logins from the password vault on your Quark.");
     for (const browser of ["chrome", "firefox", "edge"]) {
       expect((await manifestFor(browser)).version).toBeUndefined();
     }

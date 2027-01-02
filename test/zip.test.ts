@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { deflateRawSync } from "node:zlib";
+import config from "../wxt.config";
 import { checkExtension, checkSources, diffFiles, MAX_ZIP_BYTES, readZip, zipKind } from "../scripts/verify-zip.js";
 
 // A PNG header claiming `size`×`size`: all checkExtension reads of an icon.
@@ -270,19 +271,33 @@ describe("verify-zip", () => {
     expect(check(at("143"), "firefox")).toEqual([]);
   });
 
-  it("wants the sources zip to hold what the AMO build needs and no build output", () => {
+  it("wants the sources zip to hold what the AMO build needs and no build output or local artifacts", () => {
     const sources = new Map(
       ["package.json", "package-lock.json", "wxt.config.ts", "docs/store/amo-notes.md"].map((name) => [name, Buffer.from("")]),
     );
     expect(checkSources(sources, { zipBytes: 1000 })).toEqual([]);
     sources.delete("package-lock.json");
     sources.set("node_modules/wxt/index.js", Buffer.from(""));
+    sources.set("coverage/index.html", Buffer.from(""));
+    sources.set(".saddle/worktrees/demo/file.ts", Buffer.from(""));
+    sources.set(".DS_Store", Buffer.from(""));
+    sources.set("docs/.DS_Store", Buffer.from(""));
     sources.set(".env.local", Buffer.from(""));
     expect(checkSources(sources)).toEqual([
       "has no package-lock.json, which the AMO build steps need",
       "ships the build directory file node_modules/wxt/index.js",
+      "ships the build directory file coverage/index.html",
+      "ships the build directory file .saddle/worktrees/demo/file.ts",
+      "ships the macOS metadata file .DS_Store",
+      "ships the macOS metadata file docs/.DS_Store",
       "ships the env file .env.local",
     ]);
+  });
+
+  it("configures WXT zip.excludeSources to omit coverage, .saddle, .DS_Store and built zips", () => {
+    expect(config.zip?.excludeSources).toEqual(
+      expect.arrayContaining(["coverage/**", ".saddle/**", ".DS_Store", "**/.DS_Store", "quark-vault-*.zip"]),
+    );
   });
 
   it("lists every file a rebuild adds, drops or changes", () => {

@@ -159,6 +159,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: End-to-end tests against the mock Quark
         run: npm run test:e2e:mock
+      - name: Store screenshots and promo tile against the mock Quark
+        run: E2E_TARGET=mock npx playwright test -c scripts/screenshots.config.js
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

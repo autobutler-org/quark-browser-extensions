@@ -8,9 +8,10 @@
 //     every icon at its declared size, every file the manifest and its HTML
 //     pages name, and the default locale's messages for every __MSG_x__; a
 //     Firefox zip also needs the gecko id, a gecko strict_min_version of 140 or
-//     later, and gecko_android.strict_min_version of 142 or later. The sources
-//     zip has to hold what docs/store/amo-notes.md builds
-//     from. Anything over 5 MB is flagged.
+//     later, and gecko_android.strict_min_version of 142 or later (required by
+//     AMO's linter when data_collection_permissions is declared, even though
+//     the listing targets desktop only). The sources zip has to hold what
+//     docs/store/amo-notes.md builds from. Anything over 5 MB is flagged.
 //
 //   node scripts/verify-zip.js --rebuild-sources
 //     Also follows the build steps in docs/store/amo-notes.md in a scratch
@@ -30,7 +31,7 @@ import { inflateRawSync } from "node:zlib";
 export const MAX_ZIP_BYTES = 5 * 1024 * 1024;
 // The first Firefox that reads browser_specific_settings.gecko.data_collection_permissions (#153).
 const MIN_FIREFOX = 140;
-// The first Firefox for Android that reads the same key (#153).
+// The first Firefox for Android that reads the same key (#153); AMO's linter warns without this floor even for a desktop-only listing.
 const MIN_FIREFOX_ANDROID = 142;
 
 // Reads every file in a zip into a Map of path → contents. Stored and deflated
@@ -244,8 +245,9 @@ export function checkSources(files, { zipBytes } = {}) {
     if (!files.has(needed)) problems.push(`has no ${needed}, which the AMO build steps need`);
   }
   for (const name of files.keys()) {
-    if (/^(node_modules|\.output|\.wxt)\//.test(name)) problems.push(`ships the build directory file ${name}`);
+    if (/^(node_modules|\.output|\.wxt|coverage|\.saddle)\//.test(name)) problems.push(`ships the build directory file ${name}`);
     else if (/(^|\/)\.env(\.|$)/.test(name)) problems.push(`ships the env file ${name}`);
+    else if (/(^|\/)\.DS_Store$/.test(name)) problems.push(`ships the macOS metadata file ${name}`);
   }
   return problems;
 }

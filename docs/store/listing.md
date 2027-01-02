@@ -15,7 +15,7 @@ into the store dashboards by hand on the first submission (see
 | Support | https://github.com/autobutler-org/quark-browser-extensions/issues |
 | Privacy policy | [privacy-policy.md](privacy-policy.md), at a public URL (see below) |
 | Firefox add-on id | `vault@autobutler.org` |
-| Minimum versions | Chrome 116, Firefox 140 (desktop), Firefox for Android 142 |
+| Minimum versions | Chrome 116, Firefox 140 (desktop only; Firefox for Android is not offered on AMO) |
 
 `package.json` supplies the homepage and support (`bugs`) URLs above. It has no
 `repository` field; `.github/amo-metadata.json` names the same repository.
@@ -88,10 +88,11 @@ words below are already in it. AMO takes up to 20 tags; use these:
 `password manager`, `passwords`, `autofill`, `login`, `self-hosted`, `vault`,
 `totp`, `2fa`, `password generator`, `privacy`, `security`, `quark`
 
-## Screenshots
+## Screenshots and promo tile
 
 `scripts/screenshots.spec.js` makes the four 1280×800 PNGs both stores accept,
-from the real extension against the e2e mock Quark:
+plus the 440×280 small promo tile for the Chrome Web Store, from the real
+extension against the e2e mock Quark:
 
 ```sh
 npx playwright install chromium   # once
@@ -108,7 +109,6 @@ end up in it):
 | `2-fill-picker.png` | Pick a login straight from the password field. |
 | `3-save-offer.png` | Save a new login, or update a changed password, after you sign in. |
 | `4-options.png` | Choose how filling and locking work. |
+| `promo-440x280.png` | Chrome Web Store 440×280 small promo tile. |
 
 `E2E_TARGET=quark` runs it against a real Quark instead, as for the e2e tests.
-Chrome Web Store also asks for a 440×280 small promo tile, which isn't made
-here.
