@@ -574,7 +574,7 @@ const shortcutBadge = (): HTMLElement =>
     ? h("button", { className: "link small", type: "button", title: shortcutHelp(currentBrowser(), "").steps, onclick: openShortcutSettings as EventListener }, t("popupShortcutNotSet"))
     : h("span", { className: "mono", title: t("popupShortcut") }, model.shortcut);
 
-const initial = (name: string): string => (name.trim()[0] ?? "?").toUpperCase();
+const entryTile = (): HTMLElement => h("div", { className: "entry-tile", "aria-hidden": "true" }, icon(document, icons.key, 18));
 
 // The first exact or same-site match is the one to fill; a fallback is never highlighted, and filling one takes the
 // same confirmation as an entry for another site.
@@ -583,7 +583,7 @@ const matchCard = (entry: SiteMatch, index: number): readonly HTMLElement[] => {
   const card = h(
     "div",
     { className: first ? "match first" : "match" },
-    h("div", { className: "avatar", "aria-hidden": "true" }, initial(entry.name)),
+    entryTile(),
     h(
       "div",
       { className: "grow" },
@@ -685,6 +685,7 @@ const entryRow = (entry: EntrySummary): readonly HTMLElement[] => [
   h(
     "div",
     { className: "row" },
+    entryTile(),
     h(
       "div",
       { className: "grow" },

@@ -1,4 +1,13 @@
-import { adoptStyles, contrast, dark, light, themeCss, type Theme } from "../src/content/styles";
+import {
+  adoptStyles,
+  contrast,
+  dark,
+  highContrastDark,
+  highContrastLight,
+  light,
+  themeCss,
+  type Theme,
+} from "../src/content/styles";
 
 describe("contrast", () => {
   it("matches the WCAG formula at the extremes and for a known pair", () => {
@@ -12,11 +21,18 @@ describe("contrast", () => {
 describe.each([
   ["dark", dark],
   ["light", light],
-] as const)("the %s theme", (_name, theme: Theme) => {
-  const text = ["fg", "muted", "accent", "warn", "error-fg"] as const;
+  ["high-contrast dark", highContrastDark],
+  ["high-contrast light", highContrastLight],
+] as const)("the %s theme", (name, theme: Theme) => {
+  const text = ["fg", "secondary", "muted", "primary", "warn", "error-fg"] as const;
 
   it.each(["card", "hover"] as const)("keeps every text colour at 4.5:1 or more on %s", (background) => {
-    text.forEach((name) => expect(contrast(theme[name], theme[background]), name).toBeGreaterThanOrEqual(4.5));
+    text.forEach((token) => expect(contrast(theme[token], theme[background]), token).toBeGreaterThanOrEqual(4.5));
+    if (name.startsWith("high-contrast")) {
+      for (const token of ["fg", "secondary", "muted", "primary"] as const) {
+        expect(contrast(theme[token], theme[background]), `${token} AAA`).toBeGreaterThanOrEqual(7);
+      }
+    }
   });
 
   it("keeps button text, control edges and the focus ring readable", () => {
@@ -29,10 +45,27 @@ describe.each([
 });
 
 describe("themeCss", () => {
-  it("defines every token for dark and swaps them in for light mode", () => {
+  it("defines every token for dark, light, and high-contrast modes, with a 3px focus ring in high contrast", () => {
     Object.entries(dark).forEach(([name, value]) => expect(themeCss).toContain(`--${name}: ${value};`));
-    const lightBlock = themeCss.slice(themeCss.indexOf("prefers-color-scheme: light"));
+    expect(themeCss).toContain("--focus-width: 2px;");
+
+    const lightStart = themeCss.indexOf("@media (prefers-color-scheme: light)");
+    const hcDarkStart = themeCss.indexOf("@media (prefers-contrast: more)");
+    const hcLightStart = themeCss.indexOf("@media (prefers-color-scheme: light) and (prefers-contrast: more)");
+    expect(lightStart).toBeGreaterThan(0);
+    expect(hcDarkStart).toBeGreaterThan(lightStart);
+    expect(hcLightStart).toBeGreaterThan(hcDarkStart);
+
+    const lightBlock = themeCss.slice(lightStart, hcDarkStart);
     Object.entries(light).forEach(([name, value]) => expect(lightBlock).toContain(`--${name}: ${value};`));
+
+    const hcDarkBlock = themeCss.slice(hcDarkStart, hcLightStart);
+    Object.entries(highContrastDark).forEach(([name, value]) => expect(hcDarkBlock).toContain(`--${name}: ${value};`));
+    expect(hcDarkBlock).toContain("--focus-width: 3px;");
+
+    const hcLightBlock = themeCss.slice(hcLightStart);
+    Object.entries(highContrastLight).forEach(([name, value]) => expect(hcLightBlock).toContain(`--${name}: ${value};`));
+    expect(hcLightBlock).toContain("--focus-width: 3px;");
   });
 });
 

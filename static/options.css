@@ -1,7 +1,7 @@
 .page {
   max-width: 720px;
   margin: 0 auto;
-  padding: 40px 16px;
+  padding: 32px 16px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -10,7 +10,7 @@
 .title {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .title h1 {
@@ -18,8 +18,8 @@
 }
 
 .card {
-  padding: 20px;
-  border-radius: 14px;
+  padding: 16px;
+  border-radius: 12px;
   background: var(--card);
   border: 1px solid var(--border);
   display: flex;
@@ -61,10 +61,10 @@
 select {
   min-height: 40px;
   max-width: 100%;
-  padding: 0 12px;
+  padding: 0 16px;
   background: var(--input);
   border: 1px solid var(--control);
-  border-radius: 10px;
+  border-radius: 6px;
 }
 
 select:disabled {
@@ -74,17 +74,17 @@ select:disabled {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 textarea {
   width: 100%;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 8px 16px;
   background: var(--input);
   color: inherit;
   border: 1px solid var(--control);
-  border-radius: 10px;
+  border-radius: 6px;
   resize: vertical;
   font: inherit;
 }

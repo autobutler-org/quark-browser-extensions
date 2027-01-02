@@ -1,14 +1,14 @@
-// Colour tokens for the in-page UI, named like static/theme.css so the picker and save bar follow
-// the same palette as the popup. Every text pair is at least 4.5:1 and every control edge or focus
-// ring at least 3:1 (WCAG 1.4.3 / 1.4.11); test/styles.test.ts checks the ratios.
+// QuarkTokens Classic palette for the in-page UI, matching static/theme.css so the picker and save bar
+// share the same tokens as the popup. Every text pair is at least 4.5:1 (7:1 in high contrast) and every
+// control edge or focus ring at least 3:1 (WCAG 1.4.3 / 1.4.11); test/styles.test.ts checks the ratios.
 export type Theme = Readonly<{
   card: string;
   hover: string;
   border: string;
   control: string;
   fg: string;
+  secondary: string;
   muted: string;
-  accent: string;
   primary: string;
   "primary-fg": string;
   focus: string;
@@ -17,33 +17,63 @@ export type Theme = Readonly<{
 }>;
 
 export const dark: Theme = {
-  card: "#0f172a",
-  hover: "#1e293b",
-  border: "#1e293b",
-  control: "#64748b",
-  fg: "#e2e8f0",
-  muted: "#94a3b8",
-  accent: "#38bdf8",
-  primary: "#0369a1",
-  "primary-fg": "#ffffff",
-  focus: "#7dd3fc",
-  warn: "#fbbf24",
+  card: "#1d1d1b",
+  hover: "#252523",
+  border: "#2d2c29",
+  control: "#73726f",
+  fg: "#f2f1ee",
+  secondary: "#d6d5d0",
+  muted: "#9c9a94",
+  primary: "#f2f1ee",
+  "primary-fg": "#161615",
+  focus: "#8cc7ee",
+  warn: "#f59e0b",
   "error-fg": "#fca5a5",
 };
 
 export const light: Theme = {
   card: "#ffffff",
-  hover: "#e2e8f0",
-  border: "#cbd5e1",
-  control: "#64748b",
-  fg: "#0f172a",
-  muted: "#475569",
-  accent: "#0369a1",
-  primary: "#0369a1",
+  hover: "#efeee9",
+  border: "#e6e4de",
+  control: "#86847f",
+  fg: "#111111",
+  secondary: "#2f3437",
+  muted: "#6a6964",
+  primary: "#111111",
   "primary-fg": "#ffffff",
-  focus: "#0369a1",
-  warn: "#92400e",
+  focus: "#1f6c9f",
+  warn: "#944707",
   "error-fg": "#b91c1c",
+};
+
+export const highContrastDark: Theme = {
+  card: "#1d1d1b",
+  hover: "#252523",
+  border: "#a3a3a3",
+  control: "#a3a3a3",
+  fg: "#ffffff",
+  secondary: "#e5e5e5",
+  muted: "#cccccc",
+  primary: "#7dd3fc",
+  "primary-fg": "#000000",
+  focus: "#8cc7ee",
+  warn: "#ffd54f",
+  "error-fg": "#ff9c9c",
+};
+
+export const highContrastLight: Theme = {
+  card: "#ffffff",
+  hover: "#efeee9",
+  border: "#595959",
+  control: "#595959",
+  fg: "#000000",
+  secondary: "#262626",
+  muted: "#404040",
+  primary: "#00436e",
+  "primary-fg": "#ffffff",
+  focus: "#1f6c9f",
+  warn: "#7a4a00",
+  "error-fg": "#9f0000",
 };
 
 const channel = (value: number): number => {
@@ -67,9 +97,15 @@ const vars = (theme: Theme): string =>
     .join(" ");
 
 export const themeCss = `
-:host { ${vars(dark)} color-scheme: dark; }
+:host { ${vars(dark)} --focus-width: 2px; color-scheme: dark; }
 @media (prefers-color-scheme: light) {
   :host { ${vars(light)} color-scheme: light; }
+}
+@media (prefers-contrast: more) {
+  :host { ${vars(highContrastDark)} --focus-width: 3px; }
+}
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  :host { ${vars(highContrastLight)} --focus-width: 3px; }
 }
 `;
 

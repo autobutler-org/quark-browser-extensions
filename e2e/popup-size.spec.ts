@@ -30,3 +30,19 @@ for (const width of [320, 300]) {
     await fits("entries");
   });
 }
+
+test("loads bundled Geist weights offline in popup and options pages (#238)", async ({ context, extensionId, popup }) => {
+  const checkGeist = async (page: typeof popup) =>
+    page.evaluate(async () => {
+      await Promise.all([400, 500, 600, 700].map((weight) => document.fonts.load(`${weight} 14px "Geist"`)));
+      return [...document.fonts]
+        .filter((face) => face.family === "Geist" && face.status === "loaded")
+        .map((face) => Number(face.weight))
+        .sort((a, b) => a - b);
+    });
+  expect(await checkGeist(popup)).toEqual([400, 500, 600, 700]);
+
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  expect(await checkGeist(options)).toEqual([400, 500, 600, 700]);
+});

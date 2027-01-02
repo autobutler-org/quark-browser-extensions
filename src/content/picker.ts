@@ -8,43 +8,43 @@ import type { EntrySummary } from "../shared/types";
 
 const css = `
 :host { all: initial; }
-.anchor { position: absolute; font-family: "IBM Plex Sans", system-ui, sans-serif; }
+.anchor { position: absolute; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .trigger {
   width: 22px; height: 22px; padding: 0; border: none; border-radius: 6px;
   background: var(--primary); color: var(--primary-fg); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
-.trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.trigger:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: 2px; }
 .panel {
   position: absolute; top: 30px; right: 0; width: 300px; max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 6px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.35);
-  display: flex; flex-direction: column; gap: 2px;
+  max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 8px;
+  background: var(--card); border: 1px solid var(--control); border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+  display: flex; flex-direction: column; gap: 4px;
 }
-.menu, .group { display: flex; flex-direction: column; gap: 2px; }
-.head { padding: 8px 10px 6px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.menu, .group { display: flex; flex-direction: column; gap: 4px; }
+.head { padding: 8px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .label { flex-grow: 1; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.host { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
+.host { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--primary); overflow-wrap: anywhere; }
 .item {
-  min-height: 52px; padding: 6px 10px; border: none; border-radius: 8px; background: transparent; color: var(--fg);
-  display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; font: inherit;
+  min-height: 48px; padding: 8px; border: none; border-radius: 6px; background: transparent; color: var(--fg);
+  display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; font: inherit;
 }
 .item:hover, .item:focus { background: var(--hover); }
 .item:focus { outline: none; }
-.item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.item:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: -2px; }
 .avatar {
-  width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: var(--hover); color: var(--fg);
+  width: 32px; height: 32px; flex-shrink: 0; border-radius: 6px; background: var(--hover); color: var(--fg);
   font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center;
 }
 .item:hover .avatar, .item:focus .avatar { background: var(--primary); color: var(--primary-fg); }
 .text { min-width: 0; }
 .name { font-size: 14px; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
 .hint { font-size: 12px; color: var(--muted); }
-.where { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.where { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .note { color: var(--warn); }
-.subhead { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); }
-.error { padding: 10px; font-size: 13px; line-height: 1.4; color: var(--error-fg); }
+.subhead { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--warn); }
+.error { padding: 8px; font-size: 13px; line-height: 1.4; color: var(--error-fg); }
 .sr {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;

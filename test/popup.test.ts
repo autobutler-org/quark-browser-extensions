@@ -122,6 +122,20 @@ describe("the popup's match cards", () => {
     // The visible text stays "Fill", which the name starts with (WCAG 2.5.3).
     expect([...app.querySelectorAll(".match .fill")].every((element) => element.textContent === "Fill")).toBe(true);
   });
+
+  it("renders Quark's VaultEntryTile key tile on match cards and entry rows instead of letter avatars", async () => {
+    const app = await openPopup(unlocked);
+    expect(app.querySelectorAll(".avatar")).toHaveLength(0);
+    const matchTiles = [...app.querySelectorAll(".match > .entry-tile")];
+    const rowTiles = [...app.querySelectorAll(".list .row > .entry-tile")];
+    expect(matchTiles).toHaveLength(2);
+    expect(rowTiles).toHaveLength(2);
+    for (const tile of [...matchTiles, ...rowTiles]) {
+      expect(tile.getAttribute("aria-hidden")).toBe("true");
+      expect(tile.textContent).toBe("");
+      expect(tile.querySelector("svg")).not.toBeNull();
+    }
+  });
 });
 
 // A login saved for another port or scheme is another origin's. A one-click Fill closed the popup with nothing
@@ -249,8 +263,18 @@ describe("popup.css", () => {
     expect(rule(".actions")).toMatch(/flex-shrink:\s*0/);
   });
 
-  it("rings the search box when its field has focus", () => {
+  it("rings the search box when its field has focus, and widens the ring to 3px in high contrast", () => {
     expect(rule(".search:focus-within")).toMatch(/outline: 2px solid var\(--focus\)/);
+    expect(css.slice(css.indexOf("@media (prefers-contrast: more)"))).toMatch(/\.search:focus-within\s*\{[^}]*outline-width:\s*3px/);
+  });
+
+  it("styles VaultEntryTile key tiles as 36x36 input-filled boxes with 1px border and 6px radius", () => {
+    const tile = rule(".entry-tile");
+    expect(tile).toMatch(/width:\s*36px/);
+    expect(tile).toMatch(/height:\s*36px/);
+    expect(tile).toMatch(/background:\s*var\(--input\)/);
+    expect(tile).toMatch(/border:\s*1px solid var\(--border\)/);
+    expect(tile).toMatch(/border-radius:\s*6px/);
   });
 
   // Chrome sizes the toolbar popup from its content, and the viewport is tiny while it measures, so a width tied
