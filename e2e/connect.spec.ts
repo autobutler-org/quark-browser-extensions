@@ -1,5 +1,6 @@
 import { connect, expect, signInAndUnlock, storedConnection, test } from "./fixtures.ts";
 import type { Logged } from "./support/proxy.ts";
+import { totpAt, wrongTotp } from "./support/totp.ts";
 
 const logins = (wire: Logged[]) =>
   wire
@@ -63,6 +64,70 @@ test("a legacy account sends its password beside the key once, after the user co
   // The key alone signs it in from now on, and the password alone is refused.
   await quark.api.login(legacy.username, legacy.password);
   expect((await quark.api.call("POST", "/auth/login", legacy)).status).toBe(426);
+});
+
+test("a two-factor account asks for the 6-digit code, reports a wrong code, and connects and unlocks when right (#235)", async ({
+  popup,
+  quark,
+  worker,
+}) => {
+  const { twoFactor } = quark.seed;
+  await quark.clearWire();
+
+  // A wrong password still reports bad credentials and never asks for a code.
+  await connect(popup, quark, { username: twoFactor.username, password: "wrong-password" });
+  await expect(popup.getByText("Invalid username or password.")).toBeVisible({ timeout: 30_000 });
+  await expect(popup.locator("#totp-code")).toHaveCount(0);
+
+  // Accepted credentials prompt for the authenticator code, keeping the form and focusing the code input.
+  await popup.fill("#password", twoFactor.password);
+  await popup.click("button[type=submit]");
+  const codeField = popup.getByLabel("Authenticator code");
+  await expect(codeField).toBeVisible({ timeout: 30_000 });
+  await expect(codeField).toBeFocused();
+  await expect(codeField).toHaveAttribute("autocomplete", "one-time-code");
+  await expect(codeField).toHaveAttribute("inputmode", "numeric");
+  await expect(popup.getByText("Invalid username or password.")).toHaveCount(0);
+  await expect(popup.locator("#server")).toHaveValue(quark.server);
+  await expect(popup.locator("#username")).toHaveValue(twoFactor.username);
+  await expect(popup.locator("#password")).toHaveValue(twoFactor.password);
+
+  // A wrong code gets its own message, keeps the credentials, and lets the user enter another code.
+  const badCode = wrongTotp(twoFactor.totpSecret);
+  await codeField.fill(badCode);
+  await popup.click("button[type=submit]");
+  await expect(popup.getByText("That authenticator code is invalid or expired. Try the next code.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(popup.getByText("Invalid username or password.")).toHaveCount(0);
+  await expect(popup.locator("#password")).toHaveValue(twoFactor.password);
+  await expect(codeField).toBeFocused();
+
+  // The right code completes sign-in and unlocks the account's vault.
+  const validCode = totpAt(twoFactor.totpSecret);
+  await codeField.fill(validCode);
+  await popup.click("button[type=submit]");
+  await expect(popup.getByText("All entries · 1")).toBeVisible({ timeout: 30_000 });
+  await expect(popup.getByText("Two-Factor Entry", { exact: true })).toBeVisible();
+
+  const sent = logins(await quark.wire());
+  expect(sent).toHaveLength(4);
+  expect(Object.keys(sent[0] ?? {}).sort()).toEqual(["authKey", "username"]);
+  expect(Object.keys(sent[1] ?? {}).sort()).toEqual(["authKey", "username"]);
+  expect(sent[2]).toMatchObject({ username: twoFactor.username, totpCode: badCode });
+  expect(Object.keys(sent[2] ?? {}).sort()).toEqual(["authKey", "totpCode", "username"]);
+  expect(sent[3]).toMatchObject({ username: twoFactor.username, totpCode: validCode });
+  expect(Object.keys(sent[3] ?? {}).sort()).toEqual(["authKey", "totpCode", "username"]);
+
+  const everything = JSON.stringify(
+    await worker.evaluate(async () => ({
+      session: await chrome.storage.session.get(null),
+      local: await chrome.storage.local.get(null),
+    })),
+  );
+  expect(everything).not.toContain(twoFactor.password);
+  expect(everything).not.toContain(validCode);
+  expect(everything).not.toContain(badCode);
 });
 
 test("opens the vault on the device with the Quark password, which never leaves it, nor the vault key", async ({ popup, quark, worker }) => {

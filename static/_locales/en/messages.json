@@ -112,6 +112,9 @@
   "errorBadCredentials": {
     "message": "Invalid username or password."
   },
+  "errorInvalidTotpCode": {
+    "message": "That authenticator code is invalid or expired. Try the next code."
+  },
   "errorAccountPending": {
     "message": "This account is waiting for an admin to approve it."
   },
@@ -630,6 +633,12 @@
   },
   "popupPassword": {
     "message": "Password"
+  },
+  "popupTotpCode": {
+    "message": "Authenticator code"
+  },
+  "popupTotpCodeHint": {
+    "message": "Enter the 6-digit code from your authenticator app."
   },
   "popupPersist": {
     "message": "Stay signed in after the browser closes"

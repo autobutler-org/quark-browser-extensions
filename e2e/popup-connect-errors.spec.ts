@@ -65,6 +65,14 @@ const cases: readonly (Readonly<{ name: string; stub: Stub; shows: RegExp }>)[] 
   { name: "429", stub: { salt: { status: 429, body: { error: "slow down" } } }, shows: /Too many attempts/ },
   { name: "500", stub: { salt: { status: 500, body: { error: "boom" } } }, shows: /couldn't finish that/ },
   { name: "legacy-upgrade prompt", stub: { salt: { status: 200, body: { salt, legacy: true } } }, shows: /made before auth keys/ },
+  {
+    name: "wrong authenticator code",
+    stub: {
+      salt: { status: 200, body: { salt } },
+      login: { status: 401, body: { error: "invalid authenticator code", code: "invalid_totp_code" } },
+    },
+    shows: /authenticator code is invalid or expired/,
+  },
 ];
 
 // A Connect error, worst of all with the first-run banner above the form, used to push the button below the
@@ -89,5 +97,34 @@ test.describe("the Connect button stays in view at 360x580 after each Connect er
     await expect(popup.getByText("Can't reach your Quark")).toBeVisible({ timeout: 30_000 });
     await expect(popup.getByText(/If your Quark serves plain http/)).toBeVisible();
     await expectConnectInView(popup, "unreachable");
+  });
+
+  test("wrong authenticator code, with the code field open (#235)", async ({ popup }) => {
+    let calls = 0;
+    const server = http.createServer((req, res) => {
+      const answer: Answer = req.url?.startsWith("/api/v0/auth/salt")
+        ? { status: 200, body: { salt } }
+        : calls++ === 0
+          ? { status: 401, body: { error: "authenticator code required", code: "totp_required", totpRequired: true } }
+          : { status: 401, body: { error: "invalid authenticator code", code: "invalid_totp_code" } };
+      res.writeHead(answer.status, {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "*",
+      });
+      res.end(JSON.stringify(answer.body));
+    });
+    const port = await listen(server);
+    try {
+      await submit(popup, `http://127.0.0.1:${port}`);
+      const code = popup.getByLabel("Authenticator code");
+      await expect(code).toBeVisible({ timeout: 30_000 });
+      await code.fill("000000");
+      await popup.click("button[type=submit]");
+      await expect(popup.getByText(/authenticator code is invalid or expired/)).toBeVisible({ timeout: 30_000 });
+      await expectConnectInView(popup, "wrong authenticator code with field");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -26,9 +26,18 @@ import type { ApiError, EntrySummary, LegacyUpgrade, Result, VaultState } from "
 type Tab = Readonly<{ id: number | null; url: string }>;
 
 // What the connect form held when it was last sent, so a failed attempt doesn't make the user type it again.
-type Draft = Readonly<{ server: string; username: string; password: string; persist: boolean }>;
+type Draft = Readonly<{
+  server: string;
+  username: string;
+  password: string;
+  totpCode: string;
+  persist: boolean;
+  allowInsecure: boolean;
+}>;
 
-type ConnectField = "server" | "username" | "password" | "legacy-upgrade";
+type ConnectField = "server" | "username" | "password" | "totp-code" | "legacy-upgrade";
+
+type TotpChallenge = Readonly<{ server: string; username: string }>;
 
 type Model = Readonly<{
   state: VaultState | null;
@@ -57,6 +66,8 @@ type Model = Readonly<{
   confirming: number | null;
   // The Quark called this account legacy and wants its password once; the connect form asks before sending it.
   legacyUpgrade: LegacyUpgrade | null;
+  // The Quark accepted the password and asked for this account's 6-digit authenticator code (#235).
+  totpChallenge: TotpChallenge | null;
   draft: Draft | null;
 }>;
 
@@ -86,6 +97,7 @@ let model: Model = {
   welcome: "hidden",
   confirming: null,
   legacyUpgrade: null,
+  totpChallenge: null,
   draft: null,
 };
 
@@ -156,20 +168,50 @@ const loadEntries = async (): Promise<void> => {
   });
 };
 
-// The field to fix after a failed connect: the password after bad credentials, the address when the Quark
-// couldn't be reached, and the consent when the Quark asks for a legacy account's password.
-const fieldFor = (error: ApiError, legacyUpgrade: LegacyUpgrade | null): ConnectField | null =>
-  legacyUpgrade !== null ? "legacy-upgrade" : error.kind === "badCredentials" ? "password" : error.kind === "network" ? "server" : null;
+// The field to fix after a failed connect: the password after bad credentials, the authenticator code when
+// two-factor sign-in asks for one or rejects it, the address when the Quark couldn't be reached, and the
+// consent when the Quark asks for a legacy account's password.
+const fieldFor = (error: ApiError, legacyUpgrade: LegacyUpgrade | null): ConnectField | null => {
+  if (legacyUpgrade !== null) {
+    return "legacy-upgrade";
+  }
+  if (error.kind === "totpRequired" || error.kind === "invalidTotpCode") {
+    return "totp-code";
+  }
+  return error.kind === "badCredentials" ? "password" : error.kind === "network" ? "server" : null;
+};
 
 const connectFailed = (error: ApiError): void => {
   const legacyUpgrade = (error.kind === "refused" ? error.legacyUpgrade : undefined) ?? null;
-  const draft = model.draft === null || error.kind !== "badCredentials" ? model.draft : { ...model.draft, password: "" };
+  const clearPassword = error.kind === "badCredentials";
+  const clearTotp = clearPassword || error.kind === "totpRequired" || error.kind === "invalidTotpCode";
+  const draft =
+    model.draft === null
+      ? null
+      : {
+          ...model.draft,
+          ...(clearPassword ? { password: "" } : {}),
+          ...(clearTotp ? { totpCode: "" } : {}),
+        };
+  const sameTotpAccount =
+    model.totpChallenge !== null &&
+    draft !== null &&
+    normalizeServer(draft.server) === model.totpChallenge.server &&
+    draft.username === model.totpChallenge.username;
+  const totpChallenge = clearPassword
+    ? null
+    : error.kind === "totpRequired" && draft !== null
+      ? { server: normalizeServer(draft.server), username: draft.username }
+      : sameTotpAccount
+        ? model.totpChallenge
+        : null;
   const unreachable = error.kind === "network" && draft !== null;
   update({
     busy: false,
-    error: legacyUpgrade !== null ? "" : unreachable ? t("popupUnreachable") : errorText(error),
+    error: legacyUpgrade !== null || error.kind === "totpRequired" ? "" : unreachable ? t("popupUnreachable") : errorText(error),
     hint: unreachable ? unreachableHint(normalizeServer(draft.server)) : "",
     legacyUpgrade,
+    totpChallenge,
     draft,
   });
   const field = fieldFor(error, legacyUpgrade);
@@ -189,7 +231,16 @@ const applyState = async (result: Result<VaultState>): Promise<void> => {
     }
     return;
   }
-  update({ busy: false, error: "", state: result.value, editingAddress: false, legacyUpgrade: null, draft: null, ...forgetGenerated(result.value) });
+  update({
+    busy: false,
+    error: "",
+    state: result.value,
+    editingAddress: false,
+    legacyUpgrade: null,
+    totpChallenge: null,
+    draft: null,
+    ...forgetGenerated(result.value),
+  });
   if (result.value.kind === "unlocked") {
     await loadEntries();
   }
@@ -197,6 +248,7 @@ const applyState = async (result: Result<VaultState>): Promise<void> => {
 
 const connectView = (): HTMLElement => {
   const legacy = model.legacyUpgrade;
+  const totp = model.totpChallenge;
   const draft = model.draft;
   // A text field, not type="url", so an address without a scheme gets to normalizeServer instead of the browser's
   // "Please enter a URL."
@@ -212,10 +264,40 @@ const connectView = (): HTMLElement => {
   });
   const username = h("input", { id: "username", type: "text", autocomplete: "username", value: legacy?.username ?? draft?.username ?? "", required: true });
   const password = h("input", { id: "password", type: "password", autocomplete: "current-password", value: draft?.password ?? "", required: true });
+  const totpCode = h("input", {
+    id: "totp-code",
+    type: "text",
+    inputmode: "numeric",
+    spellcheck: "false",
+    autocomplete: "one-time-code",
+    "aria-describedby": "totp-code-hint",
+    value: draft?.totpCode ?? "",
+  });
+  const totpField =
+    totp === null
+      ? null
+      : h(
+          "div",
+          { className: "field" },
+          h("label", { for: "totp-code" }, t("popupTotpCode")),
+          totpCode,
+          h("div", { className: "muted small", id: "totp-code-hint" }, t("popupTotpCodeHint")),
+        );
+  const syncTotp = (): void => {
+    if (totp !== null && totpField !== null) {
+      totpField.hidden = normalizeServer(server.value) !== totp.server || username.value !== totp.username;
+      totpCode.required = !totpField.hidden;
+    }
+  };
+  server.addEventListener("input", syncTotp);
+  username.addEventListener("input", syncTotp);
+  syncTotp();
   const persist = h("input", { id: "persist", type: "checkbox", checked: draft?.persist ?? false });
   // Focus starts on the first field still to fill.
-  [server, username, password].find((input) => input.value === "")?.setAttribute("data-autofocus", "");
-  const allowInsecure = h("input", { id: "allow-insecure", type: "checkbox" });
+  [server, username, password, ...(totpField !== null && !totpField.hidden ? [totpCode] : [])]
+    .find((input) => input.value === "")
+    ?.setAttribute("data-autofocus", "");
+  const allowInsecure = h("input", { id: "allow-insecure", type: "checkbox", checked: draft?.allowInsecure ?? false });
   const insecure = h(
     "div",
     { className: "error-box", role: "alert" },
@@ -254,7 +336,20 @@ const connectView = (): HTMLElement => {
     if (model.busy) {
       return;
     }
-    update({ busy: true, error: "", draft: { server: server.value, username: username.value, password: password.value, persist: persist.checked } });
+    const sentCode = totpField !== null && !totpField.hidden ? totpCode.value.trim() : "";
+    const confirmedInsecure = !insecure.hidden && allowInsecure.checked;
+    update({
+      busy: true,
+      error: "",
+      draft: {
+        server: server.value,
+        username: username.value,
+        password: password.value,
+        totpCode: sentCode,
+        persist: persist.checked,
+        allowInsecure: confirmedInsecure,
+      },
+    });
     if (legacy !== null && upgrade?.hidden === false && allowUpgrade.checked) {
       await giveConsent(legacy.server, legacy.username);
     }
@@ -264,8 +359,9 @@ const connectView = (): HTMLElement => {
         server: server.value,
         username: username.value,
         password: password.value,
+        ...(sentCode === "" ? {} : { totpCode: sentCode }),
         persist: persist.checked,
-        allowInsecure: !insecure.hidden && allowInsecure.checked,
+        allowInsecure: confirmedInsecure,
       }),
     );
   };
@@ -296,6 +392,7 @@ const connectView = (): HTMLElement => {
         insecure,
         field("username", t("popupUsername"), username),
         field("password", t("popupPassword"), password),
+        totpField,
         upgrade,
         h("label", { className: "check" }, persist, t("popupPersist")),
       ),
@@ -305,7 +402,15 @@ const connectView = (): HTMLElement => {
         errorBox(),
         h("button", { className: "primary", type: "submit", disabled: model.busy }, model.busy ? t("popupConnecting") : t("popupConnect")),
         model.editingAddress
-          ? h("button", { className: "secondary", type: "button", onclick: (() => update({ editingAddress: false, error: "", draft: null })) as EventListener }, t("cancel"))
+          ? h(
+              "button",
+              {
+                className: "secondary",
+                type: "button",
+                onclick: (() => update({ editingAddress: false, error: "", legacyUpgrade: null, totpChallenge: null, draft: null })) as EventListener,
+              },
+              t("cancel"),
+            )
           : null,
       ),
     ),

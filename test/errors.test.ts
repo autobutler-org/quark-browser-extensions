@@ -7,6 +7,8 @@ describe("errorText", () => {
   it.each<[ApiError, string]>([
     [{ kind: "signedOut" }, "Your Quark session ended. Sign in again."],
     [{ kind: "badCredentials" }, "Invalid username or password."],
+    [{ kind: "totpRequired" }, "Enter the 6-digit code from your authenticator app."],
+    [{ kind: "invalidTotpCode" }, "That authenticator code is invalid or expired. Try the next code."],
     [{ kind: "accountRefused", status: "pending" }, "This account is waiting for an admin to approve it."],
     [{ kind: "accountRefused", status: "disabled" }, "This account is disabled."],
     [{ kind: "locked" }, "The vault is locked."],

@@ -72,6 +72,8 @@ export type LegacyUpgrade = Readonly<{ server: string; username: string }>;
 export type ApiError =
   | Readonly<{ kind: "signedOut" }>
   | Readonly<{ kind: "badCredentials" }>
+  | Readonly<{ kind: "totpRequired" }>
+  | Readonly<{ kind: "invalidTotpCode" }>
   | Readonly<{ kind: "accountRefused"; status: string }>
   | Readonly<{ kind: "locked" }>
   // The password typed to unlock didn't open the vault key's wrap.

@@ -495,7 +495,7 @@ const connect = async (
   if (serverTransport(server) === "insecure" && !request.allowInsecure) {
     return refused(insecureServerRefusal());
   }
-  const signedIn = await api.login(server, request.username, request.password);
+  const signedIn = await api.login(server, request.username, request.password, request.totpCode);
   if (!signedIn.ok) {
     return signedIn;
   }
