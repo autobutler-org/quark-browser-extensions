@@ -5,9 +5,12 @@ import {
   highContrastDark,
   highContrastLight,
   light,
+  setContentThemeColor,
   themeCss,
+  themeCssFor,
   type Theme,
 } from "../src/content/styles";
+import { parseThemeColor, presetThemeColors, tokensFor } from "../src/shared/themeColor";
 
 describe("contrast", () => {
   it("matches the WCAG formula at the extremes and for a known pair", () => {
@@ -79,11 +82,37 @@ describe("adoptStyles", () => {
 
   it("falls back to a style element where constructable sheets are missing", () => {
     const shadow = document.createElement("div").attachShadow({ mode: "open" });
-    vi.spyOn(window, "CSSStyleSheet").mockImplementation(() => {
+    vi.spyOn(window, "CSSStyleSheet").mockImplementation(function () {
       throw new Error("unsupported");
     });
     adoptStyles(shadow, ".x { color: var(--fg); }");
     expect(shadow.querySelector("style")?.textContent).toBe(themeCss + ".x { color: var(--fg); }");
     vi.restoreAllMocks();
+  });
+
+  it("scopes theme variables inside the shadow root (:host > *) and updates live adopted roots on theme changes", () => {
+    try {
+      for (const preset of presetThemeColors) {
+        const css = themeCssFor(preset);
+        expect(css).not.toMatch(/:host\s*\{/);
+        expect(css).toContain(":host > *");
+      }
+      const host = document.createElement("div");
+      const shadow = host.attachShadow({ mode: "open" });
+      const inner = document.createElement("div");
+      shadow.append(inner);
+      document.body.append(host);
+
+      adoptStyles(shadow, ":host { all: initial; } .inner { color: var(--primary); }");
+      setContentThemeColor("blue");
+
+      const adopted = [...shadow.adoptedStyleSheets].flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join("\n");
+      expect(adopted).toContain(`--primary: ${tokensFor(parseThemeColor("blue"), "dark").primary};`);
+      expect(getComputedStyle(host).getPropertyValue("--primary")).toBe("");
+
+      host.remove();
+    } finally {
+      setContentThemeColor("classic");
+    }
   });
 });

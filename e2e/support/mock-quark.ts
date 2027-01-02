@@ -15,8 +15,18 @@ import { generateTotpSecret, verifyTotp } from "./totp.ts";
 // never opens (quark#3459).
 
 type Totp = { secret: string; enabled: boolean; lastUsedStep: number };
-type Account = { salt: string; authKey: string | null; password: string | null; isAdmin: boolean; totp: Totp | null };
+type Account = {
+  salt: string;
+  authKey: string | null;
+  password: string | null;
+  isAdmin: boolean;
+  totp: Totp | null;
+  themeColor: string;
+};
 type Item = { id: number; owner: string; ciphertext: unknown; nonce: unknown; formatVersion: unknown; createdAt: string; updatedAt: string };
+
+const validThemeColorShape = (value: string): boolean =>
+  value === "" || /^[a-z][a-z0-9-]{0,31}$/.test(value) || /^#[0-9a-f]{6}$/.test(value);
 
 const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
@@ -50,6 +60,7 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
   const keys = new Map<string, Record<string, unknown>>();
   const items = new Map<number, Item>();
   let nextId = 1;
+  let publicThemeColor = "";
 
   const saltFor = (name: string): string =>
     accounts.get(name)?.salt ?? createHmac("sha256", saltSecret).update(name).digest().subarray(0, 16).toString("base64");
@@ -68,6 +79,9 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
     if (body === null) return json(res, 400, { error: "invalid request body" });
 
     if (path === "/auth/status") return json(res, 200, { setup: accounts.size > 0 });
+    if (path === "/settings/public" && method === "GET") {
+      return json(res, 200, { themeColor: publicThemeColor, sharedScreens: false });
+    }
     if (path === "/auth/salt" && method === "GET") {
       const requested = url.searchParams.get("username") ?? "";
       const account = accounts.get(requested);
@@ -86,6 +100,7 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
         password: null,
         isAdmin: true,
         totp: null,
+        themeColor: "",
       });
       return json(res, 200, { message: "Setup complete.", token: issue(body.username) });
     }
@@ -123,6 +138,26 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
     }
     const username = tokens.get(token)!;
     const now = new Date().toISOString();
+    if (path === "/settings/me" && method === "GET") {
+      return json(res, 200, { themeColor: accounts.get(username)?.themeColor ?? "" });
+    }
+    if (path === "/settings/me" && method === "PUT") {
+      const account = accounts.get(username)!;
+      const nextTheme = body.themeColor === undefined ? "" : body.themeColor;
+      if (typeof nextTheme !== "string" || !validThemeColorShape(nextTheme)) {
+        return json(res, 400, { error: "invalid settings" });
+      }
+      account.themeColor = nextTheme;
+      return json(res, 200, { themeColor: account.themeColor });
+    }
+    if (path === "/settings/theme-color" && method === "PUT") {
+      if (!accounts.get(username)?.isAdmin) return json(res, 403, { error: "admin access required" });
+      if (typeof body.themeColor !== "string" || !validThemeColorShape(body.themeColor)) {
+        return json(res, 400, { error: "invalid themeColor" });
+      }
+      publicThemeColor = body.themeColor;
+      return json(res, 200, { themeColor: publicThemeColor, sharedScreens: false });
+    }
     if (path === "/admin/users" && method === "POST") {
       if (!accounts.get(username)?.isAdmin) return json(res, 403, { error: "admin access required" });
       if (typeof body.authKey !== "string") return json(res, 426, tooOld);
@@ -133,6 +168,7 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
         password: null,
         isAdmin: false,
         totp: null,
+        themeColor: "",
       });
       return json(res, 201, { username: body.username });
     }
@@ -220,6 +256,7 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
         password: legacy.password,
         isAdmin: true,
         totp: null,
+        themeColor: "",
       });
       return Promise.resolve();
     },

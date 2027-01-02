@@ -58,6 +58,7 @@ const requests: { [K in Request["type"]]: Extract<Request, { type: K }> } = {
   generate: { type: "generate" },
   settings: { type: "settings" },
   saveSettings: { type: "saveSettings", settings: defaultSettings },
+  refreshTheme: { type: "refreshTheme" },
   hello: { type: "hello" },
   connectedQuark: { type: "connectedQuark" },
   fieldFocused: { type: "fieldFocused" },
@@ -94,6 +95,7 @@ const audience: Record<Request["type"], Audience> = {
   generate: "pages",
   settings: "pages",
   saveSettings: "pages",
+  refreshTheme: "pages",
   hello: "content",
   connectedQuark: "content",
   fieldFocused: "content",
@@ -149,6 +151,7 @@ const pageHandlerNames = [
   "settings",
   "saveSettings",
   "probeQuark",
+  "refreshTheme",
 ] as const satisfies readonly (keyof ExtensionPageHandlers)[];
 
 const contentHandlerNames = [

@@ -26,10 +26,30 @@ body {
   min-height: 56px;
   flex-shrink: 0;
   padding: 0 8px 0 16px;
-  border-bottom: 1px solid var(--border);
+  background: var(--chrome);
+  color: var(--chrome-fg);
+  border-bottom: 1px solid var(--chrome-border);
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.bar .muted {
+  color: var(--chrome-muted);
+}
+
+.bar .icon-button {
+  background: var(--input);
+  border-color: var(--chrome-control);
+  color: var(--chrome-secondary);
+}
+
+.bar .icon-button:hover {
+  color: var(--chrome-fg);
+}
+
+.bar .icon-button:focus-visible {
+  outline-offset: -2px;
 }
 
 .brand {

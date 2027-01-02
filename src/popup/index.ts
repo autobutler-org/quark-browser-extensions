@@ -22,6 +22,7 @@ import { focusFallback, replaceKeepingFocus } from "./focus";
 import { showWelcome, welcomeSections } from "./welcome";
 import { saveBarCopy } from "../shared/saveCopy";
 import { fillShortcut, shortcutHelp } from "../shared/shortcut";
+import { applyPageTheme, watchPageTheme } from "../shared/themeColor";
 import type { ApiError, EntrySummary, LegacyUpgrade, Result, VaultState } from "../shared/types";
 
 type Tab = Readonly<{ id: number | null; url: string }>;
@@ -278,6 +279,9 @@ const applyState = async (result: Result<VaultState>): Promise<void> => {
     serverFromTab: false,
     ...forgetGenerated(result.value),
   });
+  if (result.value.kind === "disconnected" || result.value.kind === "signedOut") {
+    applyPageTheme(document, "classic");
+  }
   if (result.value.kind === "unlocked") {
     await loadEntries();
   } else {
@@ -1046,6 +1050,9 @@ const currentTab = async (): Promise<Tab> => {
 
 const refresh = async (): Promise<void> => {
   const [state, settings] = await Promise.all([ask({ type: "state" }), ask({ type: "settings" })]);
+  if (state.kind === "disconnected" || state.kind === "signedOut") {
+    applyPageTheme(document, "classic");
+  }
   update({
     state,
     error: "",
@@ -1060,6 +1067,7 @@ const refresh = async (): Promise<void> => {
   }
 };
 
+watchPageTheme(document, () => ask({ type: "refreshTheme" }), refresh);
 render();
 
 // popup.css lets the page fit a narrow tab, but never the toolbar popup, which sizes itself from its content (#135).

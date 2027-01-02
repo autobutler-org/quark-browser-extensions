@@ -31,6 +31,7 @@ export type Request =
   | Readonly<{ type: "generate" }>
   | Readonly<{ type: "settings" }>
   | Readonly<{ type: "saveSettings"; settings: Settings }>
+  | Readonly<{ type: "refreshTheme" }>
   | Readonly<{ type: "hello" }>
   | Readonly<{ type: "connectedQuark" }>
   | Readonly<{ type: "fieldFocused" }>
@@ -49,6 +50,7 @@ export type Hello = Readonly<{
   settings: Settings;
   matches: readonly SiteMatch[];
   connected: boolean;
+  themeColor?: string;
 }>;
 
 export type Responses = {
@@ -67,6 +69,7 @@ export type Responses = {
   generate: Result<string>;
   settings: Settings;
   saveSettings: Settings;
+  refreshTheme: string;
   hello: Hello;
   connectedQuark: boolean;
   fieldFocused: null;

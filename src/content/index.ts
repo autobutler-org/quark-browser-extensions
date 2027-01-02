@@ -2,9 +2,11 @@ import { errorText } from "../shared/errors";
 import { t } from "../shared/i18n";
 import { ask, type FillCommand, type Hello, type PageCommand, type PageReply } from "../shared/messages";
 import { fits, isShort, passwordFor } from "../shared/password";
+import { extractStoredThemeValue } from "../shared/themeColor";
 import { err, ok, type ApiError, type Credentials, type EntrySummary } from "../shared/types";
 import type { SaveAction, SaveOffer } from "../background/save";
 import { showSaveBar } from "./savebar";
+import { setContentThemeColor } from "./styles";
 import {
   capturedLogin,
   fillLogin,
@@ -55,6 +57,7 @@ const greet = (): Promise<Hello | null> => {
     hello = asked;
     void asked.then((reply) => {
       connected = reply?.connected === true;
+      setContentThemeColor(connected ? (reply?.themeColor ?? "classic") : "classic");
       if ((reply === null || !reply.connected) && hello === asked) {
         hello = null;
       }
@@ -367,6 +370,9 @@ const handleCommand = (command: PageCommand): PageReply | Promise<PageReply> | s
     case "whereAmI":
       return isTop ? location.href : null;
     case "connectionChanged":
+      hello = null;
+      connected = false;
+      setContentThemeColor("classic");
       return isTop ? syncQuarkMarker().then(() => ok(null)) : null;
     case "offerCheck":
       void offerSave(undefined);
@@ -409,6 +415,12 @@ const awaitAnimations = (): void => {
 };
 
 export const main = (): void => {
+  chrome.storage?.onChanged?.addListener?.((changes, areaName) => {
+    if (areaName === "local" && "themeColor" in changes) {
+      setContentThemeColor(connected ? extractStoredThemeValue(changes["themeColor"]?.newValue) : "classic");
+    }
+  });
+
   chrome.runtime.onMessage.addListener((message: PageCommand, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) {
       return false;
