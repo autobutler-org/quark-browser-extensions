@@ -57,7 +57,7 @@ describe("connecting to a Quark over plain http", () => {
   it("talks to a non-loopback http Quark once the user confirms", async () => {
     const fetchSpy = await startWorker(tooOld);
     await connect("http://192.168.1.10:8080", true);
-    expect(fetchSpy).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/192\.168\.1\.10:8080\/api\/v0\/auth\/salt/), expect.anything());
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/192\.168\.1\.10:8080\/api\/v1\/auth\/salt/), expect.anything());
   });
 
   it.each(["http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "https://quark.local", "quark.local"])(
@@ -65,7 +65,7 @@ describe("connecting to a Quark over plain http", () => {
     async (server) => {
       const fetchSpy = await startWorker(tooOld);
       await connect(server, false);
-      expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/api/v0/auth/salt"), expect.anything());
+      expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/api/v1/auth/salt"), expect.anything());
     },
   );
 });
@@ -180,7 +180,7 @@ describe("a connection planted in storage.local", () => {
     expect(await fake.send({ type: "entries" }, popup)).toEqual({ ok: false, error: { kind: "locked" } });
     await fake.send({ type: "unlock", password: "login-secret" }, popup);
     const urls = fetchSpy.mock.calls.map(([url]) => url);
-    expect(urls).toContain(`${connection.server}/api/v0/vault/key`);
+    expect(urls).toContain(`${connection.server}/api/v1/vault/key`);
     expect(JSON.stringify(fetchSpy.mock.calls)).not.toContain("login-secret");
     expect(urls.filter((url) => url.startsWith(evil))).toEqual([]);
     expect(fake.chrome.storage.local.items.get("sealedConnection")).toBeDefined();

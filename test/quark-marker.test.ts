@@ -19,7 +19,7 @@ const createFakeQuark = (token = "secret-token") => {
   ]);
   const fetchFn = (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
-    const path = url.pathname.replace(/^\/api\/v0/, "");
+    const path = url.pathname.replace(/^\/api\/v1/, "");
     const method = init?.method ?? "GET";
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     if (method === "GET" && path === "/auth/salt") {

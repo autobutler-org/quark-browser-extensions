@@ -203,7 +203,7 @@ const engineValues = (page: Page) => page.evaluate(() => [...document.querySelec
 // Presses Sign in where Flutter draws it and returns what the app sent: the sign-in carries only what Flutter
 // itself holds, the username as typed and an auth key derived from the password.
 const signIn = async (page: Page, box: Box) => {
-  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/v0/auth/login"));
+  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/v1/auth/login"));
   await page.mouse.click(...middle(box));
   const request = await sent;
   return { username: (request.postDataJSON() as { username: string }).username, status: (await request.response())?.status() };

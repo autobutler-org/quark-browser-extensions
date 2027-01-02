@@ -33,7 +33,8 @@ const isConnection = (value: unknown): value is Connection =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as Connection).server === "string" &&
-  typeof (value as Connection).token === "string";
+  typeof (value as Connection).token === "string" &&
+  ((value as Connection).account === undefined || typeof (value as Connection).account === "string");
 
 // The live connection's server, or else the last one signed in to. Never anything from storage.local.
 export const loadServer = async (): Promise<string> => {
@@ -55,14 +56,29 @@ const isSealed = (value: unknown): value is Sealed =>
 const encoder = new TextEncoder();
 
 // The server is bound in as associated data, so a sealed token can't be replayed against another address.
-const seal = async (key: CryptoKey, { server, token }: Connection): Promise<Sealed> => {
+const seal = async (key: CryptoKey, { server, token, account }: Connection): Promise<Sealed> => {
   const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plaintext = account === undefined ? token : JSON.stringify({ token, account });
   const data = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: encoder.encode(server) },
     key,
-    encoder.encode(token),
+    encoder.encode(plaintext),
   );
   return { server, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
+};
+
+const parseSealedPayload = (server: string, text: string): Connection => {
+  if (text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(text) as { token?: unknown; account?: unknown };
+      if (typeof parsed.token === "string" && typeof parsed.account === "string") {
+        return { server, token: parsed.token, account: parsed.account };
+      }
+    } catch {
+      // Plain token text.
+    }
+  }
+  return { server, token: text };
 };
 
 const unseal = async (sealed: Sealed): Promise<Connection | null> => {
@@ -70,12 +86,12 @@ const unseal = async (sealed: Sealed): Promise<Connection | null> => {
   if (key === null || iv === null || data === null) {
     return null;
   }
-  const token = await crypto.subtle.decrypt(
+  const decrypted = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: iv as Uint8Array<ArrayBuffer>, additionalData: encoder.encode(sealed.server) },
     key,
     data as Uint8Array<ArrayBuffer>,
   );
-  return { server: sealed.server, token: new TextDecoder().decode(token) };
+  return parseSealedPayload(sealed.server, new TextDecoder().decode(decrypted));
 };
 
 // chrome.storage.session defaults to trusted contexts in Chrome; say so explicitly in case that ever changes.

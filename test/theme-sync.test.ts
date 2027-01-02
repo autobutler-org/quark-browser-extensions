@@ -36,7 +36,7 @@ describe("api.publicSettings and api.mySettings", () => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const fetchFn: FetchFn = (url, init) => {
       calls.push({ url, init });
-      if (url.endsWith("/api/v0/settings/public")) {
+      if (url.endsWith("/api/v1/settings/public")) {
         return Promise.resolve(json(200, { themeColor: "blue", sharedScreens: false }));
       }
       return Promise.resolve(json(200, { themeColor: "violet" }));
@@ -160,7 +160,7 @@ describe("service worker theme color sync, precedence, badge updates, and fallba
       "fetch",
       vi.fn((input: string, init?: RequestInit): Promise<Response> => {
         const url = new URL(input);
-        const path = url.pathname.replace(/^\/api\/v0/, "");
+        const path = url.pathname.replace(/^\/api\/v1/, "");
         const method = init?.method ?? "GET";
         const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
         serverConfig.calls.push({ method, path });

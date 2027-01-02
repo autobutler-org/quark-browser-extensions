@@ -23,7 +23,15 @@ import { showWelcome, welcomeSections } from "./welcome";
 import { saveBarCopy } from "../shared/saveCopy";
 import { fillShortcut, shortcutHelp } from "../shared/shortcut";
 import { applyPageTheme, watchPageTheme } from "../shared/themeColor";
-import type { ApiError, EntrySummary, LegacyUpgrade, Result, VaultState } from "../shared/types";
+import type {
+  ApiError,
+  EntrySummary,
+  LegacyUpgrade,
+  Result,
+  VaultHealth,
+  VaultIntegritySummary,
+  VaultState,
+} from "../shared/types";
 
 type Tab = Readonly<{ id: number | null; url: string }>;
 
@@ -50,6 +58,8 @@ type Model = Readonly<{
   busy: boolean;
   entries: readonly EntrySummary[];
   matches: readonly SiteMatch[];
+  health: VaultHealth;
+  confirmingIntegrity: boolean;
   query: string;
   // The last generated password, in this popup's memory only; shown masked until the user reveals it, and
   // forgotten when the vault locks, the user dismisses it, or the popup closes.
@@ -77,6 +87,8 @@ type Model = Readonly<{
   serverFromTab: boolean;
 }>;
 
+const cleanHealth: VaultHealth = { alert: null, unopenableCount: 0 };
+
 document.title = t("extName");
 const root = document.getElementById("app") as HTMLElement;
 // Lives outside the re-rendered tree, so a screen reader hears each notice once, however often the view is rebuilt.
@@ -91,6 +103,8 @@ let model: Model = {
   busy: false,
   entries: [],
   matches: [],
+  health: cleanHealth,
+  confirmingIntegrity: false,
   query: "",
   generated: "",
   revealGenerated: false,
@@ -161,19 +175,25 @@ const serverOf = (state: VaultState | null): string => (state !== null && "serve
 const insecureBanner = (state: VaultState): HTMLElement | null =>
   serverTransport(serverOf(state)) === "insecure" ? h("div", { className: "error-box", role: "status" }, insecureServerWarning()) : null;
 
-const loadEntries = async (): Promise<void> => {
-  const [entries, matches, settings, saveOffer] = await Promise.all([
-    ask({ type: "entries" }),
+const loadEntries = async (fresh = false): Promise<void> => {
+  const entries = await ask(fresh ? { type: "entries", fresh: true } : { type: "entries" });
+  const [matches, settings, saveOffer, health] = await Promise.all([
     ask({ type: "matches", pageUrl: model.tab.url }),
     ask({ type: "settings" }),
     model.tab.id === null ? Promise.resolve(null) : ask({ type: "pendingOffer", tabId: model.tab.id }),
+    ask({ type: "vaultHealth" }),
   ]);
+  const resolvedHealth = health ?? cleanHealth;
   update({
+    busy: false,
     entries: entries.ok ? entries.value : [],
     matches: matches.ok ? matches.value : [],
+    health: resolvedHealth,
+    confirmingIntegrity: false,
+    ...(resolvedHealth.alert !== null ? { confirming: null } : {}),
     error: text(entries),
     showOthers: !settings.othersReviewed,
-    saveOffer,
+    saveOffer: resolvedHealth.alert === null ? saveOffer : null,
   });
 };
 
@@ -229,7 +249,8 @@ const connectFailed = (error: ApiError): void => {
   }
 };
 
-const forgetGenerated = (state: VaultState): Partial<Model> => (state.kind === "unlocked" ? {} : { generated: "", revealGenerated: false });
+const forgetGenerated = (state: VaultState): Partial<Model> =>
+  state.kind === "unlocked" ? {} : { generated: "", revealGenerated: false, health: cleanHealth, confirmingIntegrity: false };
 
 const notConnected = (state: VaultState | null): boolean =>
   state !== null && (state.kind === "disconnected" || state.kind === "signedOut");
@@ -741,7 +762,7 @@ const resolveSave = async (action: SaveAction): Promise<void> => {
 };
 
 const saveBanner = (): HTMLElement | null => {
-  if (model.saveOffer === null || model.saveOffer.kind === "unlock") {
+  if (model.health.alert !== null || model.saveOffer === null || model.saveOffer.kind === "unlock") {
     return null;
   }
   const copy = saveBarCopy(model.saveOffer);
@@ -754,6 +775,195 @@ const saveBanner = (): HTMLElement | null => {
       .map(([action, label]) =>
         h("button", { className: action === "dismiss" ? "link muted" : "link", type: "button", onclick: (() => void resolveSave(action)) as EventListener }, label),
       ),
+  );
+};
+
+const formatUtcDate = (millis: number | null): string | null => {
+  if (millis === null || !Number.isFinite(millis)) {
+    return null;
+  }
+  const date = new Date(millis);
+  const year = String(date.getUTCFullYear()).padStart(4, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const tamperedDetail = (alert: VaultIntegritySummary): string => {
+  const parts: string[] = [];
+  if (alert.missingCount === 1) {
+    parts.push(t("popupIntegrityMissingOne"));
+  } else if (alert.missingCount > 1) {
+    parts.push(t("popupIntegrityMissingMany", formatNumber(alert.missingCount)));
+  }
+  const changedCount = alert.alteredItemIds.length + alert.unexpectedItemIds.length;
+  if (changedCount === 1) {
+    parts.push(t("popupIntegrityChangedOne"));
+  } else if (changedCount > 1) {
+    parts.push(t("popupIntegrityChangedMany", formatNumber(changedCount)));
+  }
+  if (parts.length > 0) {
+    const joined = parts.join(" and ");
+    const sentence = `${joined[0]!.toUpperCase()}${joined.slice(1)}`;
+    return t("popupIntegrityCountsDetail", sentence);
+  }
+  return alert.badManifest ? t("popupIntegrityBadManifestDetail") : t("popupIntegrityTamperedDetail");
+};
+
+const integrityCopy = (
+  alert: VaultIntegritySummary,
+): Readonly<{ headline: string; detail: string; action: string | null; confirmPrompt: string }> => {
+  switch (alert.kind) {
+    case "rollback": {
+      const formattedDate = formatUtcDate(alert.servedWrittenAtMillis);
+      const detail = alert.manifestStripped
+        ? t("popupIntegrityRollbackStripped")
+        : formattedDate !== null
+          ? t("popupIntegrityRollbackDated", formattedDate)
+          : t("popupIntegrityRollbackDetail");
+      return {
+        headline: t("popupIntegrityRollbackHeadline"),
+        detail,
+        action: t("popupKeepVersion"),
+        confirmPrompt: t("popupIntegrityConfirmKeepRestore"),
+      };
+    }
+    case "tampered":
+      return {
+        headline: t("popupIntegrityTamperedHeadline"),
+        detail: tamperedDetail(alert),
+        action: t("popupKeepVersion"),
+        confirmPrompt: t("popupIntegrityConfirmKeepCurrent"),
+      };
+    case "fork":
+      return {
+        headline: t("popupIntegrityForkHeadline"),
+        detail: t("popupIntegrityForkDetail"),
+        action: t("popupKeepVersion"),
+        confirmPrompt: t("popupIntegrityConfirmKeepRestore"),
+      };
+    case "replaced":
+      return {
+        headline: t("popupIntegrityReplacedHeadline"),
+        detail: t("popupIntegrityReplacedDetail"),
+        action: t("popupUseVault"),
+        confirmPrompt: t("popupIntegrityConfirmUseVault"),
+      };
+    case "pinCorrupt":
+      return {
+        headline: t("popupIntegrityPinCorruptHeadline"),
+        detail: t("popupIntegrityPinCorruptDetail"),
+        action: t("popupKeepVersion"),
+        confirmPrompt: t("popupIntegrityConfirmKeepCurrent"),
+      };
+    case "pinStorageError":
+      return {
+        headline: t("popupIntegrityPinStorageHeadline"),
+        detail: t("popupIntegrityPinStorageDetail"),
+        action: null,
+        confirmPrompt: "",
+      };
+  }
+};
+
+const confirmIntegrity = async (token: string): Promise<void> => {
+  if (model.busy) {
+    return;
+  }
+  update({ busy: true, error: "" });
+  const result = await ask({ type: "confirmVaultIntegrity", token });
+  if (!result.ok) {
+    update({ busy: false, confirmingIntegrity: false });
+    handleError(result.error);
+    return;
+  }
+  await loadEntries(true);
+};
+
+const integrityBanner = (): HTMLElement | null => {
+  const { alert } = model.health;
+  if (alert === null) {
+    return null;
+  }
+  const copy = integrityCopy(alert);
+  const actions =
+    model.confirmingIntegrity && copy.action !== null
+      ? [
+          h("p", {}, copy.confirmPrompt),
+          h(
+            "div",
+            { className: "confirm-actions" },
+            h(
+              "button",
+              {
+                className: "primary",
+                type: "button",
+                disabled: model.busy,
+                onclick: (() => void confirmIntegrity(alert.token)) as EventListener,
+              },
+              copy.action,
+            ),
+            h(
+              "button",
+              {
+                className: "secondary",
+                type: "button",
+                disabled: model.busy,
+                onclick: (() => update({ confirmingIntegrity: false })) as EventListener,
+              },
+              t("cancel"),
+            ),
+          ),
+        ]
+      : [
+          h(
+            "div",
+            { className: "confirm-actions" },
+            copy.action === null
+              ? null
+              : h(
+                  "button",
+                  {
+                    className: "primary",
+                    type: "button",
+                    disabled: model.busy,
+                    onclick: (() => update({ confirmingIntegrity: true, error: "" })) as EventListener,
+                  },
+                  copy.action,
+                ),
+            h(
+              "button",
+              {
+                className: "secondary",
+                type: "button",
+                disabled: model.busy,
+                onclick: (() => void loadEntries(true)) as EventListener,
+              },
+              t("popupRefresh"),
+            ),
+          ),
+        ];
+
+  return h(
+    "div",
+    { className: "error-box confirm integrity", role: "alert" },
+    h("div", { className: "name" }, copy.headline),
+    h("p", {}, copy.detail),
+    ...actions,
+  );
+};
+
+const unopenableBanner = (): HTMLElement | null => {
+  const count = model.health.unopenableCount;
+  if (count <= 0) {
+    return null;
+  }
+  const headline = count === 1 ? t("popupUnopenableOne") : t("popupUnopenableMany", formatNumber(count));
+  return h(
+    "div",
+    { className: "banner unopenable", role: "status" },
+    h("div", { className: "name" }, headline),
+    h("div", { className: "muted small" }, t("popupUnopenableDetail")),
   );
 };
 
@@ -833,6 +1043,9 @@ const pageSite = (url: string): string => {
 };
 
 const matchSections = (): readonly HTMLElement[] => {
+  if (model.health.alert !== null) {
+    return [];
+  }
   const pageHost = pageSite(model.tab.url);
   const primary = model.matches.filter((entry) => !isFallback(entry));
   const fallbacks = model.matches.filter(isFallback);
@@ -852,9 +1065,9 @@ const matchSections = (): readonly HTMLElement[] => {
 const isWebPage = (url: string): boolean => /^https?:\/\//i.test(url) && pageSite(url) !== "";
 
 // An entry that matches this page fills with one click, as on its match card. A fallback or any other entry needs "Fill anyway"
-// and then a second click on a warning that names both hosts.
+// and then a second click on a warning that names both hosts. While an integrity alert is active, autofill is paused (copy-only).
 const fillButton = (entry: EntrySummary): HTMLElement | null => {
-  if (model.tab.id === null || !isWebPage(model.tab.url)) {
+  if (model.health.alert !== null || model.tab.id === null || !isWebPage(model.tab.url)) {
     return null;
   }
   const match = model.matches.find((found) => found.id === entry.id);
@@ -903,6 +1116,11 @@ const fillAnywayBox = (entry: EntrySummary, savedFor: string): HTMLElement => {
   );
 };
 
+const isAffectedEntry = (entryId: number): boolean => {
+  const { alert } = model.health;
+  return alert !== null && (alert.alteredItemIds.includes(entryId) || alert.unexpectedItemIds.includes(entryId));
+};
+
 const entryRow = (entry: EntrySummary): readonly HTMLElement[] => [
   h(
     "div",
@@ -915,13 +1133,17 @@ const entryRow = (entry: EntrySummary): readonly HTMLElement[] => [
       entry.urlHost === ""
         ? h("div", { className: "muted small" }, t("popupNoSite"))
         : h("div", { className: "mono muted small host", title: entry.urlHost }, entry.urlHost),
+      isAffectedEntry(entry.id) ? h("div", { className: "muted small" }, t("popupIntegrityRowMismatch")) : null,
     ),
     iconButton(t("popupCopyUsername", entry.name), icons.user, () => void copy(entry, "username")),
     iconButton(t("popupCopyPassword", entry.name), icons.copy, () => void copy(entry)),
     mayHaveOtp(entry) ? iconButton(t("popupCopyCode", entry.name), icons.clock, () => void copyCode(entry)) : null,
     fillButton(entry),
   ),
-  ...(model.confirming === entry.id && isWebPage(model.tab.url) && !model.matches.some((found) => found.id === entry.id)
+  ...(model.health.alert === null &&
+  model.confirming === entry.id &&
+  isWebPage(model.tab.url) &&
+  !model.matches.some((found) => found.id === entry.id)
     ? [fillAnywayBox(entry, entry.urlHost)]
     : []),
 ];
@@ -973,6 +1195,8 @@ const entriesView = (state: VaultState): HTMLElement => {
     h(
       "div",
       { className: "scroll" },
+      integrityBanner(),
+      unopenableBanner(),
       ...(model.query === "" ? matchSections() : []),
       list,
     ),

@@ -1,6 +1,6 @@
 # Quark Vault privacy policy
 
-Effective 1 January 2027. Applies to the Quark Vault browser extension for
+Effective 2 January 2027. Applies to the Quark Vault browser extension for
 Chrome, Edge and Firefox.
 
 ## The short version
@@ -14,7 +14,7 @@ else. It has no analytics, telemetry, advertising or tracking.
 Sign-in and vault requests go only to the Quark address you choose and connect
 to in the extension. When you open the popup while not signed in on an `http`
 or `https` tab, the extension also makes one unauthenticated request to
-`<tab origin>/api/v0/auth/status` (with no username, password, session token or
+`<tab origin>/api/v1/auth/status` (with no username, password, session token or
 cookies) to check whether that tab is a Quark so it can offer its address on
 the connect form; nothing is signed in to unless you confirm and submit the
 form. Those requests are how it does its job:
@@ -30,11 +30,14 @@ form. Those requests are how it does its job:
 - **Unlocking:** a request for your vault key, which your Quark keeps encrypted
   under a key only your account password can derive. The extension decrypts it on
   your device; your password is not sent.
-- **Filling and copying:** requests for your vault's items, which arrive
-  encrypted and are decrypted on your device.
-- **Saving:** when you click Save or Update on the save bar, the login encrypted
-  on your device. Your Quark never sees the site's address, the username or the
-  password in the clear.
+- **Filling and copying:** requests to `<address>/api/v1/vault/state` for your
+  vault's encrypted items and integrity manifest, which are verified and
+  decrypted on your device.
+- **Saving:** when you click Save or Update on the save bar (or bootstrap or
+  confirm a vault integrity check), a request to `<address>/api/v1/vault/commit`
+  carrying the login encrypted on your device together with an updated
+  integrity manifest authenticated under your vault key. Your Quark never sees
+  the site's address, the username or the password in the clear.
 - **Matching your Quark's theme color:** while signed in, requests to
   `GET /settings/public` and `GET /settings/me` on your connected Quark to read
   the household and per-account theme color so the popup, options page, toolbar
@@ -50,7 +53,7 @@ revoke it.
 While connected, the addresses of the pages you visit are used inside your
 browser to find matching logins. They are not recorded or sent anywhere, except
 the address of a login you choose to save (and, when not signed in and you open
-the popup, the unauthenticated `/api/v0/auth/status` check on the active tab's
+the popup, the unauthenticated `/api/v1/auth/status` check on the active tab's
 origin described above).
 
 ## What the extension keeps on your device
@@ -65,6 +68,12 @@ origin described above).
 - The address of the last Quark you signed in to.
 - A record in the extension's IndexedDB of which accounts already sign in with a
   key, stored as one-way hashes, not names.
+- A non-secret 65-byte vault integrity head pin per account in the extension's
+  IndexedDB (keyed by a one-way hash of the Quark address and username), holding
+  your vault key's fingerprint, highest verified manifest counter, manifest hash
+  and timestamp so the extension can detect if your vault was rolled back or
+  altered. It contains no logins or secrets and stays across sign-out so an
+  expired or revoked session cannot erase rollback protection.
 - While your vault is unlocked, its key, in browser memory only. It is dropped
   when the vault locks, after 15 minutes unused, or when the browser closes.
 - A single-use legacy-upgrade consent in browser memory. It contains the same
@@ -89,9 +98,11 @@ list, and why each is needed, is in
 
 ## Removing your data
 
-Signing out in the extension deletes the session token and its encrypted copy.
-Uninstalling the extension removes everything it stored in your browser. Your
-vault itself lives on your Quark and is managed there.
+Signing out in the extension deletes the session token and its encrypted copy
+(while keeping the non-secret account hashes and vault integrity head pins that
+protect future sign-ins). Uninstalling the extension removes everything it
+stored in your browser. Your vault itself lives on your Quark and is managed
+there.
 
 ## Changes and contact
 

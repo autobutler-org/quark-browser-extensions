@@ -17,6 +17,7 @@ import { defaultPlan, drawPassword, generateFor, sanePlan, type PasswordPlan } f
 import { badgeColor, classicThemeColor, parseThemeColor, resolveThemeColor, type QuarkThemeColor } from "../shared/themeColor";
 import { parseOtpSecret, totp } from "../shared/totp";
 import { entryIdFromMenu, generateMenuId, menuItems, menuRoot, shortcutPlan } from "../shared/menu";
+import { vaultAccountKey } from "../shared/vaultIntegrity";
 import { detectionIntervalSeconds, idleAction, type IdleState } from "./idle";
 import {
   afterNavigation,
@@ -114,6 +115,7 @@ const withConnection = async <T>(run: (connection: Connection) => Promise<Result
   const result = await run(connection);
   if (!result.ok && result.error.kind === "signedOut") {
     forgetEntries();
+    vault.resetHealth();
     await clearConnection();
     await syncBadges(classicThemeColor, true);
     await notifyConnectionChanged();
@@ -151,29 +153,41 @@ const stateAfter = async (result: Result<unknown>): Promise<Result<VaultState>> 
 };
 
 // `touch`: a user opened the list, which keeps the vault from auto-locking; a page asking for matches doesn't.
-const entries = (touch = false): Promise<Result<readonly EntrySummary[]>> =>
+const entries = (touch = false, fresh = false): Promise<Result<readonly EntrySummary[]>> =>
   withConnection(async (conn) => {
     if (!(await vault.isOpen(conn.server, touch))) {
       entriesCache.clear();
       return err({ kind: "locked" });
     }
-    const cached = entriesCache.get();
+    if (fresh) {
+      entriesCache.clear();
+    }
+    const cached = !vault.hasAlert() ? entriesCache.get() : undefined;
     if (cached !== undefined) {
       return ok(cached);
     }
     const result = await vault.entries(conn, false);
-    if (result.ok) {
+    if (result.ok && !vault.hasAlert()) {
       entriesCache.set(result.value);
+    } else {
+      entriesCache.clear();
     }
     return result;
   });
 
 const matchesFor = async (pageUrl: string): Promise<Result<readonly SiteMatch[]>> => {
   const [result, settings] = await Promise.all([entries(), loadSettings()]);
-  return result.ok ? ok(matchEntries(result.value, pageUrl, (found) => found.url, settings.equivalentDomains)) : result;
+  if (!result.ok) {
+    return result;
+  }
+  if (vault.hasAlert()) {
+    return ok([]);
+  }
+  return ok(matchEntries(result.value, pageUrl, (found) => found.url, settings.equivalentDomains));
 };
 
-const entryDetail = (entryId: number) => withConnection((conn) => vault.entry(conn, entryId));
+const entryDetail = (entryId: number, allowWhenAlerted = false) =>
+  withConnection((conn) => vault.entry(conn, entryId, { allowWhenAlerted }));
 
 const refused = (reason: string) => err({ kind: "refused", reason } as const);
 
@@ -184,7 +198,7 @@ const fillFromPage = async (
   const pageUrl = sender.url ?? "";
   const [settings, entry, topUrl] = await Promise.all([
     loadSettings(),
-    entryDetail(entryId),
+    entryDetail(entryId, false),
     topFrameUrl(sender),
   ]);
   if (!entry.ok) {
@@ -214,7 +228,7 @@ const fillFromPage = async (
 const otpFor = async (entryId: number, sender: Sender | null): Promise<Responses["otp"]> => {
   const [settings, entry, topUrl] = await Promise.all([
     loadSettings(),
-    entryDetail(entryId),
+    entryDetail(entryId, sender === null),
     sender === null ? Promise.resolve("") : topFrameUrl(sender),
   ]);
   if (!entry.ok) {
@@ -237,7 +251,7 @@ const otpFor = async (entryId: number, sender: Sender | null): Promise<Responses
 const fillInTab = async (tabId: number, entryId: number): Promise<Responses["fillInTab"]> => {
   const [settings, entry, topUrl] = await Promise.all([
     loadSettings(),
-    entryDetail(entryId),
+    entryDetail(entryId, false),
     tabTopUrl(tabId),
   ]);
   if (!entry.ok) {
@@ -270,7 +284,7 @@ const fillInTab = async (tabId: number, entryId: number): Promise<Responses["fil
 const fillAnyway = async (tabId: number, entryId: number, pageHost: string): Promise<Responses["fillAnyway"]> => {
   const [settings, entry, tab] = await Promise.all([
     loadSettings(),
-    entryDetail(entryId),
+    entryDetail(entryId, false),
     chrome.tabs.get(tabId).catch(() => undefined),
   ]);
   if (!entry.ok) {
@@ -417,12 +431,15 @@ const offerFor = async (tabId: number): Promise<SaveOffer | null> => {
     return null;
   }
   const [open, matches] = await Promise.all([vault.isOpen(connection.server), matchesFor(pending.pageUrl)]);
+  if (open && vault.hasAlert()) {
+    return null;
+  }
   return decideOffer({
     pageUrl: pending.pageUrl,
     credentials: pending.credentials,
     matches: matches.ok ? matches.value : [],
     locked: !open,
-    loadDetail: (id) => entryDetail(id),
+    loadDetail: (id) => vault.entry(connection, id, { allowWhenAlerted: false }),
   });
 };
 
@@ -480,13 +497,28 @@ const resolveSave = async (tabId: number, action: SaveAction): Promise<Result<nu
     case "save":
       return finish(await withConnection((conn) => vault.create(conn, newEntryFor(pending.pageUrl, pending.credentials))));
     case "update": {
+      if (vault.hasAlert()) {
+        return refused(t("errorVaultWritesPaused"));
+      }
       const offer = await offerFor(tabId);
+      if (vault.hasAlert()) {
+        return refused(t("errorVaultWritesPaused"));
+      }
       if (offer?.kind !== "update") {
         return refused(t("refuseNothingToUpdate"));
       }
       return finish(await withConnection((conn) => vault.replacePassword(conn, offer.entryId, pending.credentials.password)));
     }
   }
+};
+
+const confirmVaultIntegrity = async (token: string): Promise<Result<null>> => {
+  const result = await withConnection((conn) => vault.confirmIntegrity(conn, token));
+  if (result.ok) {
+    forgetEntries();
+    menuOrigin = null;
+  }
+  return result;
 };
 
 const rebuildMenu = async (pageUrl: string): Promise<void> => {
@@ -498,11 +530,14 @@ const rebuildMenu = async (pageUrl: string): Promise<void> => {
     return;
   }
   const origin = originOf(pageUrl);
-  if (origin === menuOrigin) {
+  if (origin === menuOrigin && !vault.hasAlert()) {
     return;
   }
-  menuOrigin = origin;
+  menuOrigin = vault.hasAlert() ? null : origin;
   const result = await matchesFor(pageUrl);
+  if (vault.hasAlert()) {
+    menuOrigin = null;
+  }
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: menuRoot, title: t("extName"), contexts: ["editable"] });
   menuItems(result.ok ? result.value : []).forEach((item) =>
@@ -579,7 +614,8 @@ const connect = async (
   if (!signedIn.ok) {
     return signedIn;
   }
-  const connection = { server, token: signedIn.value.token };
+  const account = vaultAccountKey(server, request.username.trim().toLowerCase()) ?? undefined;
+  const connection: Connection = { server, token: signedIn.value.token, ...(account === undefined ? {} : { account }) };
   await saveConnection(connection, request.persist);
   // The password that just signed in opens the vault too. If it doesn't (no vault yet, or one wrapped under an
   // older password), the state says so and the popup asks.
@@ -620,12 +656,14 @@ const forExtensionPages: ExtensionPageHandlers = {
   signOut: () => signOut(),
   unlock: (request) => withConnection((conn) => vault.unlock(conn, request.password)).then(stateAfter),
   lock: () => vault.lock().then(() => stateAfter(ok(null))),
-  entries: () => entries(true),
+  entries: (request) => entries(true, request.fresh === true),
+  vaultHealth: () => Promise.resolve(vault.health()),
+  confirmVaultIntegrity: (request) => confirmVaultIntegrity(request.token),
   matches: (request) => matchesFor(request.pageUrl ?? ""),
   fillInTab: (request) => fillInTab(request.tabId, request.entryId),
   fillAnyway: (request) => fillAnyway(request.tabId, request.entryId, request.pageHost),
   reveal: (request) =>
-    entryDetail(request.entryId).then((entry) =>
+    entryDetail(request.entryId, true).then((entry) =>
       entry.ok ? ok({ username: entry.value.username, password: entry.value.password }) : entry,
     ),
   generate: () => generated(defaultPlan),

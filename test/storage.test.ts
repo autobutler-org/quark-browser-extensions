@@ -271,7 +271,7 @@ describe("the worker drops the connection", () => {
     const reply = await fake.send({ type: "signOut" }, popup);
     expect(reply).toEqual({ ok: true, value: { kind: "signedOut", server: connection.server } });
     expect(gone()).toEqual(signedOut);
-    expect(fetchSpy).toHaveBeenCalledWith(`${connection.server}/api/v0/auth/logout`, expect.objectContaining({ method: "POST" }));
+    expect(fetchSpy).toHaveBeenCalledWith(`${connection.server}/api/v1/auth/logout`, expect.objectContaining({ method: "POST" }));
   });
 
   it("on sign-out even when the server can't be reached", async () => {

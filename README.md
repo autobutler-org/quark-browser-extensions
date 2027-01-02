@@ -50,9 +50,9 @@ It talks to the Quark's existing API. Nothing extra runs on the Quark.
 
 | Concern                  | How it is handled                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| Account password         | Normally never sent: sign-in sends an auth key derived from it (Argon2id + HKDF, as the Quark app does) with the salt from `GET /api/v0/auth/salt`. If the Quark marks an account `legacy`, the attempt stops and the popup asks for consent before retrying with the password beside the key once. It refuses that upgrade over non-loopback HTTP and will not send the password again after a successful auth-key sign-in. See [docs/legacy-upgrade.md](docs/legacy-upgrade.md). Needs Quark v0.47.0+ |
+| Account password         | Normally never sent: sign-in sends an auth key derived from it (Argon2id + HKDF, as the Quark app does) with the salt from `GET /api/v1/auth/salt`. If the Quark marks an account `legacy`, the attempt stops and the popup asks for consent before retrying with the password beside the key once. It refuses that upgrade over non-loopback HTTP and will not send the password again after a successful auth-key sign-in. See [docs/legacy-upgrade.md](docs/legacy-upgrade.md). Needs Quark v0.47.0+ |
 | Vault key                | Wrapped on the Quark under a key only the account password derives (Argon2id + HKDF `vault-wrap`, as the Quark app does). Unwrapped in the background worker and held in `chrome.storage.session` (memory, never `storage.local`, never sealed for "stay signed in") until the vault locks. Never sent anywhere. Needs a Quark with the per-account vault (autobutler-org/quark#3459) |
-| Vault items              | XChaCha20-Poly1305 ciphertext on the Quark. Decrypted and encrypted in the worker; a new or updated login goes back as ciphertext only |
+| Vault items & integrity  | XChaCha20-Poly1305 ciphertext on the Quark (`GET /api/v1/vault/state`, `POST /api/v1/vault/commit`), authenticated as a set by a keyed BLAKE2b manifest and a per-account 65-byte head pin in extension IndexedDB that survives sign-out and `401`. Any rollback, swap, omission or replaced-vault mismatch pauses autofill and writes until explicitly confirmed in the popup |
 | Session token            | `chrome.storage.session` (memory, gone when the browser quits). With "stay signed in" it is also encrypted at rest under a non-extractable key in IndexedDB, never stored in plaintext. See [docs/security.md](docs/security.md) |
 | Decrypted entries        | Names and URLs are kept in worker memory for 30 seconds to match pages. A password or one-time code secret is decrypted from its item on a click, passed straight to the page, and never stored or cached |
 | Captured sign-ins        | Held in background memory per tab for at most two minutes, then dropped                        |
@@ -83,7 +83,7 @@ From the built manifests (`.output/*/manifest.json`):
 | Content script on `http://*/*` and `https://*/*` | Finds login fields and draws the in-field button. It never receives a password until the worker checks the frame |
 | `host_permissions` for `http://*/*` and `https://*/*` (Firefox only) | Firefox doesn't grant them at install, so the popup offers **Allow** when they're off; Chrome doesn't need them |
 
-The extension talks only to the Quark address you connect to (plus, when you open the popup while not signed in, an unauthenticated `GET <origin>/api/v0/auth/status` check on the active tab to see whether to offer its address). The extension pages' content security policy is
+The extension talks only to the Quark address you connect to (plus, when you open the popup while not signed in, an unauthenticated `GET <origin>/api/v1/auth/status` check on the active tab to see whether to offer its address). The extension pages' content security policy is
 `script-src 'self'; object-src 'none'; base-uri 'none'`.
 
 ## Install (sideload)

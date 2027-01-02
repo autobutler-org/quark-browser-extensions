@@ -11,7 +11,7 @@ const salt = Buffer.alloc(16, 7).toString("base64");
 
 const startStub = async (stub: Stub): Promise<{ server: string; close: () => Promise<void> }> => {
   const server = http.createServer((req, res) => {
-    const answer = req.url?.startsWith("/api/v0/auth/salt") ? stub.salt : req.url === "/api/v0/auth/login" ? stub.login : undefined;
+    const answer = req.url?.startsWith("/api/v1/auth/salt") ? stub.salt : req.url === "/api/v1/auth/login" ? stub.login : undefined;
     const { status, body } = answer ?? { status: 404, body: { error: "not found" } };
     res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" });
     res.end(JSON.stringify(body));
@@ -102,7 +102,7 @@ test.describe("the Connect button stays in view at 360x580 after each Connect er
   test("wrong authenticator code, with the code field open (#235)", async ({ popup }) => {
     let calls = 0;
     const server = http.createServer((req, res) => {
-      const answer: Answer = req.url?.startsWith("/api/v0/auth/salt")
+      const answer: Answer = req.url?.startsWith("/api/v1/auth/salt")
         ? { status: 200, body: { salt } }
         : calls++ === 0
           ? { status: 401, body: { error: "authenticator code required", code: "totp_required", totpRequired: true } }

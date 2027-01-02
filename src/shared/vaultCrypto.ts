@@ -14,7 +14,7 @@ const nonceBytes = 24;
 // ciphertext and bound into it as additional data.
 export const itemFormatVersion = 1;
 
-// One item as the Quark stores it (/api/v0/vault/items): base64 ciphertext and nonce, and the layout's version.
+// One item as the Quark stores it (/api/v1/vault/state): base64 ciphertext and nonce, and the layout's version.
 export type SealedItem = Readonly<{ ciphertext: string; nonce: string; formatVersion: number }>;
 
 // A decrypted item: the JSON object the app encrypts. Entries and folders are both items, told apart by `kind`;

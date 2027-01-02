@@ -22,7 +22,7 @@ const waitForUp = async (server: string, exited: () => string | null): Promise<v
     const exit = exited();
     if (exit !== null) throw new Error(`quark serve exited before it answered: ${exit}`);
     try {
-      const response = await fetch(`${server}/api/v0/auth/status`);
+      const response = await fetch(`${server}/api/v1/auth/status`);
       if (response.ok) return;
     } catch {
       // Not listening yet: try again.

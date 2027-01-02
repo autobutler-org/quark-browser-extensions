@@ -2,7 +2,7 @@ import { authKey } from "./authKey.ts";
 
 export type Reply = Readonly<{ status: number; body: unknown }>;
 
-// A bare client for Quark's /api/v0, used to seed the server and to check what
+// A bare client for Quark's /api/v1, used to seed the server and to check what
 // the extension did to it. It goes straight to the server, never through the
 // recording proxy, so it never shows up in the extension's request log.
 export const client = (server: string) => {
@@ -10,7 +10,7 @@ export const client = (server: string) => {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (token !== undefined) headers["Authorization"] = `Bearer ${token}`;
-    const response = await fetch(`${server}/api/v0${path}`, {
+    const response = await fetch(`${server}/api/v1${path}`, {
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

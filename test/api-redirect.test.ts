@@ -2,7 +2,7 @@
 // Real fetch against two loopback listeners on different ports, so a redirect crosses origins the way it would in
 // the worker (#144).
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type typeNet from "node:net";
 import { createApi } from "../src/shared/api";
 import { createUpgradeLedger } from "../src/shared/authKey";
 import { fakeChrome } from "./fakeChrome";
@@ -31,7 +31,7 @@ const listen = async (
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  origin = `http://127.0.0.1:${(server.address() as typeNet.AddressInfo).port}`;
   return { origin, bodies, close: () => new Promise((resolve) => server.close(() => resolve())) };
 };
 
@@ -52,7 +52,7 @@ const thief = async () => {
 // A Quark whose salt answer is real and legacy, and whose every other answer is a 307 elsewhere.
 const redirectingQuark = async (to: (origin: string) => string) => {
   const listener = await listen((path, origin) =>
-    path.startsWith("/api/v0/auth/salt")
+    path.startsWith("/api/v1/auth/salt")
       ? [200, {}, JSON.stringify({ salt, legacy: true })]
       : [307, { Location: `${to(origin)}/steal` }, ""],
   );
@@ -80,11 +80,16 @@ describe("a redirect from the Quark (#144)", () => {
     expect(await ledger.hasKey(quark.origin, "brandon")).toBe(false);
   });
 
-  it("never carries a sealed item to another origin", async () => {
+  it("never carries a vault commit to another origin", async () => {
     const elsewhere = await thief();
     const quark = await redirectingQuark(() => elsewhere.origin);
     const api = createApi((input, init) => fetch(input, init), memoryLedger(), fakeDerive);
-    const result = await api.createItem({ server: quark.origin, token: "t0k3n" }, { ciphertext: "c2VhbGVk", nonce: "bm9uY2U=", formatVersion: 1 });
+    const commit = {
+      expectedCounter: 0,
+      manifest: "bWFuaWZlc3Q=",
+      put: [{ id: 1, ciphertext: "c2VhbGVk", nonce: "bm9uY2U=", formatVersion: 1 }],
+    };
+    const result = await api.commitVault({ server: quark.origin, token: "t0k3n" }, commit);
     expect(result.ok).toBe(false);
     expect(elsewhere.bodies).toEqual([]);
   });
@@ -92,8 +97,12 @@ describe("a redirect from the Quark (#144)", () => {
   it("doesn't follow a redirect even to its own origin", async () => {
     const quark = await redirectingQuark((origin) => origin);
     const api = createApi((input, init) => fetch(input, init), memoryLedger(), fakeDerive);
-    const sealed = { ciphertext: "c2VhbGVk", nonce: "bm9uY2U=", formatVersion: 1 };
-    expect((await api.createItem({ server: quark.origin, token: "t0k3n" }, sealed)).ok).toBe(false);
-    expect(quark.bodies).toEqual([JSON.stringify(sealed)]);
+    const commit = {
+      expectedCounter: 0,
+      manifest: "bWFuaWZlc3Q=",
+      put: [{ id: 1, ciphertext: "c2VhbGVk", nonce: "bm9uY2U=", formatVersion: 1 }],
+    };
+    expect((await api.commitVault({ server: quark.origin, token: "t0k3n" }, commit)).ok).toBe(false);
+    expect(quark.bodies).toEqual([JSON.stringify(commit)]);
   });
 });
