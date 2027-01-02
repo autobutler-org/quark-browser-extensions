@@ -28,7 +28,7 @@ import {
   type SaveAction,
   type SaveOffer,
 } from "./save";
-import { isTopFrame, route, type ContentScriptHandlers, type ExtensionPageHandlers, type Sender } from "./gate";
+import { isConnectedQuark, isTopFrame, route, type ContentScriptHandlers, type ExtensionPageHandlers, type Sender } from "./gate";
 import { frameIsShown, frameReport } from "./frames";
 import { grantAllows, grantFor, manualFillCommand, manualFillRefusal, type ManualGrant } from "./manual";
 import { upgradeLedger } from "./keyedAccounts";
@@ -62,6 +62,28 @@ const forgetEntries = (): void => {
 const sendToFrame = (tabId: number, message: PageCommand, options: { frameId: number }): Promise<unknown> =>
   chrome.tabs.sendMessage(tabId, message, options);
 
+const notifyConnectionChanged = async (): Promise<void> => {
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 1_000);
+  });
+  try {
+    await Promise.race([
+      Promise.all(
+        tabs.map((tab) =>
+          tab.id === undefined
+            ? Promise.resolve()
+            : chrome.tabs.sendMessage(tab.id, { type: "connectionChanged" }, { frameId: 0 }).catch(() => undefined),
+        ),
+      ),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const tabTopUrl = async (tabId: number): Promise<string> => {
   const reply: unknown = await chrome.tabs.sendMessage(tabId, { type: "whereAmI" }, { frameId: 0 }).catch(() => undefined);
   return typeof reply === "string" ? reply : "";
@@ -89,6 +111,7 @@ const withConnection = async <T>(run: (connection: Connection) => Promise<Result
   if (!result.ok && result.error.kind === "signedOut") {
     forgetEntries();
     await clearConnection();
+    await notifyConnectionChanged();
   }
   // The vault was deleted from the app since it was opened here.
   if (!result.ok && result.error.kind === "notInitialized") {
@@ -319,7 +342,7 @@ const offerFor = async (tabId: number): Promise<SaveOffer | null> => {
     credentials: pending.credentials,
     matches: matches.ok ? matches.value : [],
     locked: !open,
-    loadDetail: (id) => vault.entry(connection, id),
+    loadDetail: (id) => entryDetail(id),
   });
 };
 
@@ -481,7 +504,9 @@ const connect = async (
   // The password that just signed in opens the vault too. If it doesn't (no vault yet, or one wrapped under an
   // older password), the state says so and the popup asks.
   await vault.unlock(connection, request.password, signedIn.value);
-  return ok(await currentState());
+  const state = await currentState();
+  await notifyConnectionChanged();
+  return ok(state);
 };
 
 const signOut = async (): Promise<Responses["signOut"]> => {
@@ -495,6 +520,7 @@ const signOut = async (): Promise<Responses["signOut"]> => {
   await chrome.contextMenus.removeAll();
   await vault.lock();
   await clearConnection();
+  await notifyConnectionChanged();
   return ok(await currentState());
 };
 
@@ -528,6 +554,7 @@ const forExtensionPages: ExtensionPageHandlers = {
 
 const forContentScripts: ContentScriptHandlers = {
   hello: (sender) => hello(sender),
+  connectedQuark: async (sender) => isConnectedQuark(sender, (await loadConnection())?.server),
   fieldFocused: (sender) => rebuildMenu(sender.url ?? "").then(() => null),
   otpFromPage: (request, sender) => otpFor(request.entryId, sender),
   generateForPage: (request) => generated(sanePlan(request.length, request.classes)),

@@ -24,7 +24,32 @@ export const isContentScript = (sender: Sender, self: Self): boolean =>
 
 export const isTopFrame = (sender: Sender): boolean => sender.frameId === 0;
 
-export const topFrameOnly: ReadonlySet<Request["type"]> = new Set<Request["type"]>(["captured", "myOffer", "resolveSave"]);
+const httpOrigin = (url: string | undefined): string | null => {
+  if (url === undefined || url === "") {
+    return null;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+};
+
+export const isConnectedQuark = (sender: Sender, server: string | undefined): boolean => {
+  if (!isTopFrame(sender)) {
+    return false;
+  }
+  const pageOrigin = httpOrigin(sender.url);
+  return pageOrigin !== null && pageOrigin === httpOrigin(server);
+};
+
+export const topFrameOnly: ReadonlySet<Request["type"]> = new Set<Request["type"]>([
+  "captured",
+  "connectedQuark",
+  "myOffer",
+  "resolveSave",
+]);
 
 export type ExtensionPageHandlers = Readonly<{
   state: () => Promise<unknown>;
@@ -49,6 +74,7 @@ export type ExtensionPageHandlers = Readonly<{
 
 export type ContentScriptHandlers = Readonly<{
   hello: (sender: Sender) => Promise<unknown>;
+  connectedQuark: (sender: Sender) => Promise<unknown>;
   fieldFocused: (sender: Sender) => Promise<unknown>;
   otpFromPage: (request: Of<"otpFromPage">, sender: Sender) => Promise<unknown>;
   generateForPage: (request: Of<"generateForPage">) => Promise<unknown>;
@@ -125,6 +151,8 @@ export const forContentScripts = (
   switch (request.type) {
     case "hello":
       return handlers.hello(sender);
+    case "connectedQuark":
+      return handlers.connectedQuark(sender);
     case "fieldFocused":
       return handlers.fieldFocused(sender);
     case "otpFromPage":

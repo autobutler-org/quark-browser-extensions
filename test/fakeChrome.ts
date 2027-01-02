@@ -84,6 +84,7 @@ export const fakeChrome = () => {
     tabs: {
       onUpdated: event(),
       onRemoved: event(),
+      query: (): Promise<chrome.tabs.Tab[]> => Promise.resolve([]),
       sendMessage: () => Promise.resolve(undefined),
       get: (id: number): Promise<chrome.tabs.Tab> => Promise.resolve({ id } as chrome.tabs.Tab),
     },

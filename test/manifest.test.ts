@@ -14,6 +14,8 @@ describe("manifest", () => {
       const manifest = await manifestFor(browser);
       expect(manifest.permissions).toEqual(["storage", "activeTab", "idle", "contextMenus"]);
       expect(manifest.optional_permissions).toEqual(["privacy", "management"]);
+      expect(manifest.web_accessible_resources).toBeUndefined();
+      expect(manifest.externally_connectable).toBeUndefined();
       expect(manifest.content_security_policy).toEqual({
         extension_pages: "script-src 'self'; object-src 'none'; base-uri 'none'",
       });

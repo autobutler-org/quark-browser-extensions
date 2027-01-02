@@ -4,6 +4,11 @@ import { listen } from "./listen.ts";
 export type Logged = Readonly<{ method: string; path: string; body: unknown }>;
 
 export const logPath = "/__e2e/log";
+export const pagePath = "/__e2e/page";
+export const framedPath = "/__e2e/framed";
+
+const testHtml = (body: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><script>window.__messages = []; window.addEventListener("message", (e) => window.__messages.push(e.data));</script></head><body>${body}</body></html>`;
 
 // Sits between the extension and the Quark (real or mock) and records every
 // API request, so a test can check what went over the wire: that sign-in sent
@@ -18,6 +23,16 @@ export const startProxy = async (target: string, port?: number) => {
       if (req.method === "DELETE") log.length = 0;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(log));
+      return;
+    }
+    if (req.url === pagePath) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(testHtml("<h1>Quark</h1>"));
+      return;
+    }
+    if (req.url === framedPath) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(testHtml(`<iframe id="sub" src="${pagePath}"></iframe>`));
       return;
     }
     const chunks: Buffer[] = [];
