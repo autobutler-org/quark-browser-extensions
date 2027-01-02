@@ -125,10 +125,13 @@ All three are true: the only recipient is the user's own Quark.
 The Firefox manifest declares
 `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }`,
 so the install prompt says the developer says it doesn't require data collection.
-Firefox reads that key from version 140 (Firefox for Android from 142), so
-gecko `strict_min_version` is 140.0 and `gecko_android.strict_min_version` is
-142.0; an older Firefox would install the add-on without the consent prompt.
-Tick Firefox for Android on the AMO listing so the store offers it there.
+Firefox reads that key from version 140, so gecko `strict_min_version` is 140.0
+(an older Firefox would install the add-on without the consent prompt). The AMO
+listing targets Firefox desktop (140+) only — do not select Firefox for Android
+on AMO. `gecko_android.strict_min_version` is set to `142.0` in `wxt.config.ts`
+only so AMO's linter (`web-ext lint`) does not fall back to `140.0` and warn
+`KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` when
+`data_collection_permissions` is declared.
 
 **Owner decision before the first AMO submission.** Mozilla's
 [definition](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)

@@ -69,13 +69,15 @@ All three listings need a privacy policy URL. The extension handles
 credentials, so say plainly that data goes only to the user's own Quark,
 nothing goes to us, and decrypted passwords are never stored. The listing text,
 privacy policy, permission justifications and AMO reviewer notes are in
-`docs/store/`. For the 1280×800 screenshots, run
+`docs/store/`. For the four 1280×800 screenshots and the 440×280 Chrome Web
+Store small promo tile, run
 
 ```sh
 npm run build:chrome && npx playwright test -c scripts/screenshots.config.js
 ```
 
-and take the PNGs from `.output/store-screenshots/`.
+and take the PNGs (`1-popup.png`, `2-fill-picker.png`, `3-save-offer.png`,
+`4-options.png`, `promo-440x280.png`) from `.output/store-screenshots/`.
 
 ### Chrome Web Store
 
@@ -83,10 +85,10 @@ and take the PNGs from `.output/store-screenshots/`.
    (one-time fee) and set up the publisher.
 2. Add a new item and upload `quark-vault-chrome.zip`.
 3. Fill in the store listing (description, category, 128px icon from
-   `static/icons`, screenshots), the privacy tab (single purpose, a
-   justification for each permission and for host access, the data usage
-   disclosures, the privacy policy URL) and distribution. Publish as unlisted
-   or private first.
+   `static/icons`, screenshots and `promo-440x280.png`), the privacy tab (single
+   purpose, a justification for each permission and for host access, the data
+   usage disclosures, the privacy policy URL) and distribution. Publish as
+   unlisted or private first.
 4. Note the item ID (`CHROME_EXTENSION_ID`) and the publisher ID
    (`CHROME_PUBLISHER_ID`).
 5. In Google Cloud, enable the Chrome Web Store API in a project, create a
@@ -106,9 +108,11 @@ and take the PNGs from `.output/store-screenshots/`.
    workflow sends that file as the approval notes and uploads the sources zip
    on every later version.
 3. Fill in the listing: summary, description, categories, support email or
-   site, licence (MIT-0) and privacy policy. The manifest already declares
-   `data_collection_permissions: none` and supports Firefox 140 and later on
-   desktop; do not select Firefox for Android.
+   site, licence (MIT-0) and privacy policy. The manifest declares
+   `data_collection_permissions: { required: ["none"] }` and AMO targets
+   Firefox 140 and later on desktop only; do not select Firefox for Android
+   (`gecko_android.strict_min_version` is present in the manifest only to
+   satisfy AMO's linter for `data_collection_permissions`).
 4. Generate API credentials under "Manage API Keys" and store the JWT issuer
    and secret as the two secrets.
 

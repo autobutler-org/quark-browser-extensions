@@ -48,6 +48,9 @@ export default defineConfig({
               strict_min_version: "140.0",
               data_collection_permissions: { required: ["none"] },
             },
+            // AMO's listing targets Firefox desktop (140+) only, not Firefox for Android. Kept only so
+            // addons-linter / `web-ext lint` does not fall back to gecko.strict_min_version (140.0) and warn
+            // KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION for data_collection_permissions (Android 142+).
             gecko_android: {
               strict_min_version: "142.0",
             },
@@ -71,5 +74,12 @@ export default defineConfig({
   zip: {
     artifactTemplate: "quark-vault-{{browser}}.zip",
     sourcesTemplate: "quark-vault-sources.zip",
+    excludeSources: [
+      "coverage/**",
+      ".saddle/**",
+      ".DS_Store",
+      "**/.DS_Store",
+      "quark-vault-*.zip",
+    ],
   },
 });

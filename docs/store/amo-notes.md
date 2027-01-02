@@ -22,7 +22,7 @@ The add-on is TypeScript, bundled and minified by WXT 0.21 (Vite). Every
 JavaScript file in the package comes out of that build; none is written or
 minified by hand.
 
-**Build from source.** Linux, macOS or Windows, with Node.js 22 and its npm.
+**Build from source.** Linux, macOS or Windows, with Node.js 26 and its npm.
 
 ```sh
 unzip quark-vault-sources.zip -d quark-vault && cd quark-vault
@@ -87,9 +87,10 @@ script only, on sign-in.
 password and a session token, but only to the Quark server the user runs and
 enters themselves, which is the add-on's entire purpose. Nothing reaches the
 developer or any third party. If you consider the user's own server to be
-collection, tell us and we'll declare `authenticationInfo` instead. The
-minimum version is Firefox 140 on desktop and Firefox for Android 142, the first
-releases that read this key.
+collection, tell us and we'll declare `authenticationInfo` instead. The AMO
+listing targets Firefox 140 and later on desktop only (not Firefox for
+Android); `gecko_android.strict_min_version` is set to `142.0` in the manifest
+only so `addons-linter` does not warn on `data_collection_permissions`.
 
 **Testing it.** It needs a Quark server. The repository has an offline mock
 of the Quark API that the end-to-end tests use. WXT leaves `*.spec.ts` files out
