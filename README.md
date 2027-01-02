@@ -120,17 +120,30 @@ rest by hand: a one-time code, saving a new login, and the shortcut.
 
 ## Develop
 
+### Quick start
+
+Requires Node 26 (`.nvmrc`; run `nvm use`).
+
 ```sh
 npm ci
-npm run dev            # WXT dev mode: builds .output/chrome-mv3-dev, opens Chrome with it loaded, reloads on change
-npm run dev:firefox    # the same in Firefox
+npm run check              # typecheck + lint + unit tests + script tests
+npx playwright install chromium   # once: install Chromium for Playwright e2e tests
+npm run test:e2e:mock      # full e2e suite against the mock Quark (no Quark checkout or Postgres needed)
+npm run test:e2e:quark     # build Quark from sibling ../quark (or QUARK_SRC=/path/to/quark) and run e2e tests
+npm run dev                # WXT dev mode: builds .output/chrome-mv3-dev, opens Chrome with it loaded, reloads on change
+npm run dev:firefox        # the same in Firefox
+```
+
+Other build and verification commands:
+
+```sh
 npm run build:chrome   # production Chrome build in .output/chrome-mv3
 npm run build:firefox  # production Firefox build in .output/firefox-mv3
 npm run build          # both production builds
-npm run check          # typecheck + lint + unit tests
 npm run lint           # ESLint alone (type-aware typescript-eslint, eslint.config.js)
-npm run coverage       # unit tests with coverage floors on src/background and src/shared (vitest.config.ts)
-npm run package         # Chrome, Firefox and source zips in .output/
+npm run lint:firefox   # production Firefox build + web-ext lint
+npm run coverage       # unit tests with coverage floors on src/ (vitest.config.ts)
+npm run package        # Chrome, Firefox and source zips in .output/
 ```
 
 The build is [WXT](https://wxt.dev) (`wxt.config.ts`); `npx wxt build -b edge` also works. `npm run check` runs
@@ -156,11 +169,11 @@ what the extension sent, so a test can check what went over the wire.
 
 ```sh
 npx playwright install chromium                    # once: the Chromium the tests drive
-QUARK_SRC=~/src/quark npm run test:e2e:quark       # build the Go server from a quark checkout, then run the tests
+npm run test:e2e:mock                              # offline, against the mock Quark in e2e/support/mock-quark.ts (no Quark or Postgres needed)
+npm run test:e2e:quark                             # build the Go server from ../quark (or QUARK_SRC=/path/to/quark), then run the tests
 npm run test:e2e                                   # run again with the Quark already built in e2e/.quark/quark
 QUARK_BIN=/path/to/quark npm run test:e2e          # or with a quark binary from somewhere else
-QUARK_SRC=~/src/quark QUARK_WEB=1 npm run test:e2e:quark  # with Quark's Flutter web app too, so e2e/quark-login.spec.ts fills its /login
-npm run test:e2e:mock                              # offline, against the mock Quark in e2e/support/mock-quark.ts
+QUARK_WEB=1 npm run test:e2e:quark                 # with Quark's Flutter web app too, so e2e/quark-login.spec.ts fills its /login
 ```
 
 `scripts/build-quark.sh` needs Go (the version the checkout's `go.mod` names; `GOTOOLCHAIN=auto` fetches it) and no
@@ -198,10 +211,10 @@ FIREFOX_PATH=/usr/bin/firefox npm run test:e2e:firefox   # or a Firefox of your 
 `HEADED=1` shows the browser. Failures leave the report in `e2e/playwright-report/firefox/`. CI's `firefox-e2e` job
 runs it against the real Quark; it isn't a required check yet.
 
-CI builds Quark from autobutler-org/quark at the commit `QUARK_REF` names in `.github/workflows/check.yml` (the
-`e2e`, `e2e-quark-web` and `firefox-e2e` jobs). The fallback is Quark v0.70.0 (`957d3649d1c0229917a82e776ab7d371e42e026a`).
-Set the repository variable `QUARK_REF` to test another commit, branch or tag. Each of those jobs starts PostgreSQL 19
-and passes it as `E2E_DATABASE_URL`.
+CI builds Quark from `autobutler-org/quark` at the ref `QUARK_REF` names in `.github/workflows/check.yml` (the
+`e2e`, `e2e-quark-web` and `firefox-e2e` jobs), defaulting to `main`. Set the repository variable `QUARK_REF` to pin or
+bisect against another commit, branch or tag. Each of those jobs starts PostgreSQL 19 and passes it as
+`E2E_DATABASE_URL`.
 
 ```text
 src/background/   background worker (Chrome service worker, Firefox script): holds the token, calls the Quark,
@@ -222,12 +235,13 @@ docs/             security.md, legacy-upgrade.md
 
 ## Contributing
 
-1. Set up: Node 22, `npm ci`, then `npm run dev` (Chrome, reloads on change) or `npm run dev:firefox`. Optionally
-   `pre-commit install`.
+1. Set up: Node 26 (`.nvmrc`), `npm ci`, then `npm run dev` (Chrome, reloads on change) or `npm run dev:firefox`.
+   Optionally `pre-commit install`.
 2. Before a pull request, run `npm run check`. CI runs it plus `npm run lint:firefox`, `npm run package` and the e2e jobs.
-3. End-to-end: `npx playwright install chromium`, then `QUARK_SRC=<quark checkout> npm run test:e2e:quark` for a real
-   Quark (needs Go, and Docker for a throwaway PostgreSQL unless `E2E_DATABASE_URL` is set), or `npm run test:e2e:mock`
-   offline. Firefox: `npm run firefox:install`, then `npm run test:e2e:firefox`.
+3. End-to-end: `npx playwright install chromium`, then `npm run test:e2e:mock` offline (no Quark or Postgres needed),
+   or `npm run test:e2e:quark` for a real Quark (auto-uses sibling `../quark`, or set `QUARK_SRC=<quark checkout>`;
+   needs Go, and Docker for a throwaway PostgreSQL unless `E2E_DATABASE_URL` is set). Firefox:
+   `npm run firefox:install`, then `npm run test:e2e:firefox`.
 4. Adding a string: add the key to `static/_locales/en/messages.json` (with `placeholders` if it takes arguments),
    list it and its placeholder names in `messagePlaceholders` in `src/shared/i18n.ts`, and use `t("key", …)`.
    `test/i18n.test.ts` checks that the two lists and the code agree.
