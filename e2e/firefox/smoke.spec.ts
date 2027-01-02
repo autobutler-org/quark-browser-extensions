@@ -1,4 +1,4 @@
-import type { Logged } from "../support/proxy.ts";
+import { framedPath, pagePath, type Logged } from "../support/proxy.ts";
 import { badges, clickInlineButton, expect, frameOf, openLoginPage, send, signInAndUnlock, test, value, waitForText } from "./fixtures.ts";
 
 const logins = (wire: Logged[]) =>
@@ -71,4 +71,42 @@ test("fills a login in a same-site frame and refuses a cross-site one", async ({
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect(await value(cross.frame, "#user")).toBe("");
   expect(await value(cross.frame, "#pw")).toBe("");
+});
+
+test("sets data-quark-extension only on the connected Quark's top frame and removes it on sign-out", async ({
+  firefox,
+  popup,
+  quark,
+  site,
+}) => {
+  const quarkPage = await firefox.newPage();
+  await quarkPage.goto(`${quark.server}${pagePath}`);
+  const otherPage = await firefox.newPage();
+  await otherPage.goto(`${site}/`);
+
+  const readMarker = (target: typeof quarkPage) =>
+    target.evaluate(() => document.documentElement.getAttribute("data-quark-extension"));
+
+  expect(await readMarker(quarkPage)).toBeNull();
+  expect(await readMarker(otherPage)).toBeNull();
+
+  await signInAndUnlock(popup, quark);
+  await expect.poll(() => readMarker(quarkPage)).toBe("");
+  expect(await readMarker(otherPage)).toBeNull();
+
+  // Same-origin subframe on the connected Quark never gets the attribute.
+  const framedQuark = await firefox.newPage();
+  await framedQuark.goto(`${quark.server}${framedPath}`);
+  await expect.poll(() => readMarker(framedQuark)).toBe("");
+  const sub = await frameOf(framedQuark, "#sub");
+  if (sub === null) throw new Error("no subframe");
+  await waitForText(sub, "Quark");
+  expect(await sub.evaluate(() => document.documentElement.getAttribute("data-quark-extension"))).toBeNull();
+
+  // Locking leaves it intact; signing out removes it without a reload.
+  expect(await send(popup, { type: "lock" })).toMatchObject({ ok: true });
+  expect(await readMarker(quarkPage)).toBe("");
+
+  expect(await send(popup, { type: "signOut" })).toMatchObject({ ok: true });
+  await expect.poll(() => readMarker(quarkPage)).toBeNull();
 });

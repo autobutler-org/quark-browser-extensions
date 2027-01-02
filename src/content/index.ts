@@ -175,6 +175,28 @@ const scan = async (): Promise<void> => {
 
 const isTop = window === window.top;
 
+const quarkMarker = "data-quark-extension";
+let markedQuark = false;
+let markerCheck = 0;
+
+const syncQuarkMarker = async (): Promise<void> => {
+  if (!isTop) {
+    return;
+  }
+  const ticket = ++markerCheck;
+  const matched = await ask({ type: "connectedQuark" }).catch(() => false);
+  if (ticket !== markerCheck) {
+    return;
+  }
+  if (matched === true) {
+    markedQuark = true;
+    document.documentElement?.setAttribute(quarkMarker, "");
+  } else if (markedQuark) {
+    markedQuark = false;
+    document.documentElement?.removeAttribute(quarkMarker);
+  }
+};
+
 const topUrl = (verifiedTopUrl: string | undefined): string =>
   frameTopUrl(isTop, location.href, location.ancestorOrigins, verifiedTopUrl);
 
@@ -344,6 +366,8 @@ const handleCommand = (command: PageCommand): PageReply | Promise<PageReply> | s
   switch (command.type) {
     case "whereAmI":
       return isTop ? location.href : null;
+    case "connectionChanged":
+      return isTop ? syncQuarkMarker().then(() => ok(null)) : null;
     case "offerCheck":
       void offerSave(undefined);
       return ok(null);
@@ -450,5 +474,13 @@ export const main = (): void => {
   });
   // A fade or slide runs in the stylesheet and ends without a DOM change, so its end is a change too (#150).
   ["transitionend", "animationend"].forEach((type) => document.addEventListener(type, scheduleScan, true));
+  if (isTop) {
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        void syncQuarkMarker();
+      }
+    });
+    void syncQuarkMarker();
+  }
   void scan();
 };

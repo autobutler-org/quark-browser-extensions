@@ -1,6 +1,7 @@
 import {
   forContentScripts,
   forExtensionPages,
+  isConnectedQuark,
   isContentScript,
   isExtensionPage,
   isTopFrame,
@@ -58,6 +59,7 @@ const requests: { [K in Request["type"]]: Extract<Request, { type: K }> } = {
   settings: { type: "settings" },
   saveSettings: { type: "saveSettings", settings: defaultSettings },
   hello: { type: "hello" },
+  connectedQuark: { type: "connectedQuark" },
   fieldFocused: { type: "fieldFocused" },
   otpFromPage: { type: "otpFromPage", entryId: 1 },
   otp: { type: "otp", entryId: 1 },
@@ -92,6 +94,7 @@ const audience: Record<Request["type"], Audience> = {
   settings: "pages",
   saveSettings: "pages",
   hello: "content",
+  connectedQuark: "content",
   fieldFocused: "content",
   otpFromPage: "content",
   otp: "pages",
@@ -147,6 +150,7 @@ const pageHandlerNames = [
 
 const contentHandlerNames = [
   "hello",
+  "connectedQuark",
   "fieldFocused",
   "otpFromPage",
   "generateForPage",
@@ -204,8 +208,59 @@ describe("isTopFrame", () => {
 });
 
 describe("topFrameOnly", () => {
-  it("covers the save flow", () => {
-    expect([...topFrameOnly].toSorted()).toEqual(["captured", "myOffer", "resolveSave"]);
+  it("covers the save flow and the connected-Quark check", () => {
+    expect([...topFrameOnly].toSorted()).toEqual(["captured", "connectedQuark", "myOffer", "resolveSave"]);
+  });
+});
+
+describe("isConnectedQuark", () => {
+  const frameAt = (url: string | undefined, frameId?: number): Sender => ({
+    id: self.id,
+    ...(url === undefined ? {} : { url }),
+    tab: tab(7),
+    ...(frameId === undefined ? {} : { frameId }),
+  });
+
+  it.each([
+    ["exact root origin", "https://quark.local/", "https://quark.local", true],
+    ["deep path, query and fragment on exact origin", "https://quark.local/vault?tab=all#top", "https://quark.local", true],
+    ["default https port 443", "https://quark.local:443/login", "https://quark.local", true],
+    ["default http port 80", "http://quark.local:80/login", "http://quark.local", true],
+    ["explicit non-default port match", "https://quark.local:8443/app", "https://quark.local:8443", true],
+    ["IPv6 loopback exact match", "http://[::1]:8080/login", "http://[::1]:8080", true],
+    ["uppercase scheme and host", "HTTPS://QUARK.LOCAL/app", "https://quark.local", true],
+    ["different scheme (http vs https)", "http://quark.local/", "https://quark.local", false],
+    ["different scheme (https vs http)", "https://localhost:8080/", "http://localhost:8080", false],
+    ["different port", "https://quark.local:8443/", "https://quark.local", false],
+    ["different explicit port", "http://localhost:9000/", "http://localhost:8080", false],
+    ["subdomain", "https://sub.quark.local/", "https://quark.local", false],
+    ["www subdomain", "https://www.quark.local/", "https://quark.local", false],
+    ["parent domain", "https://example.com/", "https://quark.example.com", false],
+    ["single-label parent domain", "https://local/", "https://quark.local", false],
+    ["suffix look-alike", "https://quark.local.example.com/", "https://quark.local", false],
+    ["prefix look-alike", "https://evilquark.local/", "https://quark.local", false],
+    ["IPv4 address for localhost", "http://127.0.0.1:8080/", "http://localhost:8080", false],
+    ["IPv6 address for localhost", "http://[::1]:8080/", "http://localhost:8080", false],
+    ["LAN IP address for named Quark", "https://192.168.1.10/", "https://quark.local", false],
+    ["trailing-dot hostname", "https://quark.local./", "https://quark.local", false],
+    ["blob URL on Quark's origin", "blob:https://quark.local/550e8400", "https://quark.local", false],
+    ["about:blank", "about:blank", "https://quark.local", false],
+    ["data URL", "data:text/html,hi", "data:text/html,other", false],
+    ["extension page URL", "chrome-extension://quark-vault-id/popup.html", "chrome-extension://quark-vault-id", false],
+  ])("%s → %s", (_, pageUrl, server, expected) => {
+    expect(isConnectedQuark(frameAt(pageUrl, 0), server)).toBe(expected);
+  });
+
+  it("never matches a subframe, even on the exact same origin", () => {
+    expect(isConnectedQuark(frameAt("https://quark.local/", 1), "https://quark.local")).toBe(false);
+    expect(isConnectedQuark(frameAt("https://quark.local/", undefined), "https://quark.local")).toBe(false);
+  });
+
+  it("never matches when disconnected or when the sender has no URL", () => {
+    expect(isConnectedQuark(frameAt("https://quark.local/", 0), undefined)).toBe(false);
+    expect(isConnectedQuark(frameAt("https://quark.local/", 0), "")).toBe(false);
+    expect(isConnectedQuark(frameAt(undefined, 0), "https://quark.local")).toBe(false);
+    expect(isConnectedQuark(frameAt("", 0), "https://quark.local")).toBe(false);
   });
 });
 
@@ -261,6 +316,7 @@ describe("route", () => {
       await route(requests.otpFromPage, topFrame, self, handlers);
       await route(requests.captured, topFrame, self, handlers);
       await route(requests.hello, topFrame, self, handlers);
+      await route(requests.connectedQuark, topFrame, self, handlers);
       await route(requests.fieldFocused, topFrame, self, handlers);
       await route(requests.myOffer, topFrame, self, handlers);
       await route(requests.generateForPage, topFrame, self, handlers);
@@ -270,6 +326,7 @@ describe("route", () => {
         { handler: "otpFromPage", args: [requests.otpFromPage, topFrame] },
         { handler: "captured", args: [requests.captured, topFrame] },
         { handler: "hello", args: [topFrame] },
+        { handler: "connectedQuark", args: [topFrame] },
         { handler: "fieldFocused", args: [topFrame] },
         { handler: "myOffer", args: [topFrame] },
         { handler: "generateForPage", args: [requests.generateForPage] },

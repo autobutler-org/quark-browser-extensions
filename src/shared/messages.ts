@@ -24,6 +24,7 @@ export type Request =
   | Readonly<{ type: "settings" }>
   | Readonly<{ type: "saveSettings"; settings: Settings }>
   | Readonly<{ type: "hello" }>
+  | Readonly<{ type: "connectedQuark" }>
   | Readonly<{ type: "fieldFocused" }>
   | Readonly<{ type: "otpFromPage"; entryId: number }>
   | Readonly<{ type: "otp"; entryId: number }>
@@ -58,6 +59,7 @@ export type Responses = {
   settings: Settings;
   saveSettings: Settings;
   hello: Hello;
+  connectedQuark: boolean;
   fieldFocused: null;
   otpFromPage: Result<OtpCode>;
   otp: Result<OtpCode>;
@@ -91,6 +93,7 @@ export type PageCommand =
   // Posts the nonce to the parent window, whose content script reports on the frame element it came from.
   | Readonly<{ type: "announceFrame"; nonce: string }>
   | Readonly<{ type: "offerCheck" }>
+  | Readonly<{ type: "connectionChanged" }>
   | Readonly<{ type: "whereAmI" }>;
 
 export type PageReply = Result<null>;
