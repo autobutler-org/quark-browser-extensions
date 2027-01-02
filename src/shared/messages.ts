@@ -42,7 +42,8 @@ export type Request =
   | Readonly<{ type: "pendingOffer"; tabId: number }>
   | Readonly<{ type: "resolveSave"; action: SaveAction; tabId?: number }>
   | Readonly<{ type: "neverSaveList" }>
-  | Readonly<{ type: "removeNeverSave"; host: string }>;
+  | Readonly<{ type: "removeNeverSave"; host: string }>
+  | Readonly<{ type: "probeQuark"; url: string }>;
 
 export type Hello = Readonly<{
   settings: Settings;
@@ -78,6 +79,7 @@ export type Responses = {
   resolveSave: Result<null>;
   neverSaveList: readonly string[];
   removeNeverSave: readonly string[];
+  probeQuark: boolean;
 };
 
 // Carries no secret: it goes to every frame in the tab. A frame that looks like the target asks for the

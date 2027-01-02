@@ -58,6 +58,15 @@ export const isSecurePage = (pageUrl: string): boolean => {
   }
 };
 
+export const httpOrigin = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : "";
+  } catch {
+    return "";
+  }
+};
+
 export const normalizeServer = (input: string): string => {
   const trimmed = input.trim();
   if (trimmed === "") {

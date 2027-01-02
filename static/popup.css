@@ -111,6 +111,11 @@ body {
   color: var(--secondary);
 }
 
+.field-note {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .check {
   display: flex;
   align-items: center;

@@ -395,3 +395,80 @@ describe("decoding", () => {
     expect(await respond(200, { not: "a list" }).api.listItems(connection)).toEqual({ ok: true, value: [] });
   });
 });
+
+describe("isQuark (#236)", () => {
+  it("recognizes a Quark status response with a boolean setup and sends no credentials or cookies", async () => {
+    for (const setup of [true, false]) {
+      const { api, calls } = respond(200, { setup });
+      expect(await api.isQuark("http://192.168.1.20:8080/login")).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe("http://192.168.1.20:8080/api/v0/auth/status");
+      expect(calls[0]?.init).toMatchObject({
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      });
+      expect(calls[0]?.init?.body).toBeUndefined();
+      expect((calls[0]?.init?.headers as Record<string, string>)["Authorization"]).toBeUndefined();
+    }
+  });
+
+  it("rejects an HTML 200 response", async () => {
+    const fetchFn: FetchFn = () =>
+      Promise.resolve(new Response("<!doctype html><html><body>Hello</body></html>", { status: 200, headers: { "Content-Type": "text/html" } }));
+    const api = createApi(fetchFn, memoryLedger());
+    expect(await api.isQuark("https://example.com")).toBe(false);
+  });
+
+  it.each([
+    ["empty JSON object", 200, {}],
+    ["string setup", 200, { setup: "true" }],
+    ["numeric setup", 200, { setup: 1 }],
+    ["array", 200, []],
+    ["empty body", 200, undefined],
+    ["204 No Content", 204, { setup: true }],
+    ["404 Not Found", 404, { error: "not found" }],
+    ["500 Server Error", 500, { setup: true }],
+  ] as const)("rejects %s", async (_name, status, body) => {
+    expect(await respond(status, body).api.isQuark("https://example.com")).toBe(false);
+  });
+
+  it("rejects non-http(s) URLs without fetching", async () => {
+    const { api, calls } = respond(200, { setup: true });
+    expect(await api.isQuark("chrome://extensions")).toBe(false);
+    expect(await api.isQuark("quark.local")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("rejects redirects and cross-origin answers", async () => {
+    const fetchFn: FetchFn = () => {
+      const response = new Response(JSON.stringify({ setup: true }), { status: 200 });
+      Object.defineProperty(response, "url", { value: "https://other.example/api/v0/auth/status" });
+      return Promise.resolve(response);
+    };
+    expect(await createApi(fetchFn, memoryLedger()).isQuark("https://quark.local")).toBe(false);
+  });
+
+  it("returns false on network error or timeout", async () => {
+    const broken = createApi(() => Promise.reject(new TypeError("Failed to fetch")), memoryLedger());
+    expect(await broken.isQuark("https://quark.local")).toBe(false);
+
+    vi.useFakeTimers();
+    try {
+      const hanging = createApi(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+          }),
+        memoryLedger(),
+      );
+      const pending = hanging.isQuark("https://slow.example", 500);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await pending).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

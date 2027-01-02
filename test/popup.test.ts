@@ -305,6 +305,11 @@ describe("popup.css", () => {
     expect(rule(".banner .link")).toMatch(/flex-shrink:\s*0/);
   });
 
+  it("hides [hidden] flex containers such as banners (#236)", () => {
+    const theme = readFileSync(join(import.meta.dirname, "../static/theme.css"), "utf8");
+    expect(theme).toMatch(/\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+  });
+
   it("spaces out the Fill anyway warning, and wraps a long host in its button (#105)", () => {
     expect(rule(".confirm")).toMatch(/flex-direction:\s*column/);
     expect(rule(".confirm")).toMatch(/gap:/);

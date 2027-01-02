@@ -1,10 +1,11 @@
 import { unreachableHint } from "../src/popup/address";
 
 describe("unreachableHint", () => {
-  it("suggests http when https failed", () => {
+  it("mentions self-signed certificates and suggests http when https failed", () => {
     expect(unreachableHint("https://quark.local")).toBe(
-      "Tried https://quark.local. If your Quark serves plain http, edit the address to http://quark.local.",
+      "Tried https://quark.local. If it uses a self-signed certificate, open https://quark.local in the browser and accept it first. If your Quark serves plain http, edit the address to http://quark.local.",
     );
+    expect(unreachableHint("https://192.168.1.20:8080")).toContain("open https://192.168.1.20:8080 in the browser");
     expect(unreachableHint("https://192.168.1.20:8080")).toContain("http://192.168.1.20:8080");
   });
 

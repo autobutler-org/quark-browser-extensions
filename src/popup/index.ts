@@ -2,6 +2,7 @@ import { h, icon, icons } from "../shared/dom";
 import { errorText, legacyUpgradeNeeded, stateText } from "../shared/errors";
 import {
   hostOf,
+  httpOrigin,
   insecureServerWarning,
   isFallback,
   mayHaveOtp,
@@ -69,6 +70,10 @@ type Model = Readonly<{
   // The Quark accepted the password and asked for this account's 6-digit authenticator code (#235).
   totpChallenge: TotpChallenge | null;
   draft: Draft | null;
+  // An active http(s) tab confirmed to answer as a Quark while not connected (#236).
+  tabQuark: string;
+  serverInput: string | null;
+  serverFromTab: boolean;
 }>;
 
 document.title = t("extName");
@@ -99,6 +104,9 @@ let model: Model = {
   legacyUpgrade: null,
   totpChallenge: null,
   draft: null,
+  tabQuark: "",
+  serverInput: null,
+  serverFromTab: false,
 };
 
 // A new error replaces the hint that went with the last one, and any success notice, so the two never sit together.
@@ -140,8 +148,8 @@ const header = (actions: readonly HTMLElement[] = [], subtitle = ""): HTMLElemen
     ...actions,
   );
 
-const field = (id: string, label: string, input: HTMLInputElement): HTMLElement =>
-  h("div", { className: "field" }, h("label", { for: id }, label), input);
+const field = (id: string, label: string, input: HTMLInputElement, ...rest: readonly (HTMLElement | null)[]): HTMLElement =>
+  h("div", { className: "field" }, h("label", { for: id }, label), input, ...rest);
 
 const errorBox = (): HTMLElement | null =>
   model.error === "" ? null : h("div", { className: "error-box", role: "alert" }, h("div", {}, model.error), model.hint === "" ? null : h("div", {}, model.hint));
@@ -222,6 +230,31 @@ const connectFailed = (error: ApiError): void => {
 
 const forgetGenerated = (state: VaultState): Partial<Model> => (state.kind === "unlocked" ? {} : { generated: "", revealGenerated: false });
 
+const notConnected = (state: VaultState | null): boolean =>
+  state !== null && (state.kind === "disconnected" || state.kind === "signedOut");
+
+let probeSeq = 0;
+
+const checkTabQuark = async (state: VaultState): Promise<void> => {
+  const seq = ++probeSeq;
+  const origin = httpOrigin(model.tab.url);
+  if (!notConnected(state) || origin === "" || normalizeServer(serverOf(state)) === origin) {
+    return;
+  }
+  const found = await ask({ type: "probeQuark", url: origin });
+  if (found !== true || seq !== probeSeq || !notConnected(model.state)) {
+    return;
+  }
+  const prefill =
+    !model.busy &&
+    model.legacyUpgrade === null &&
+    model.totpChallenge === null &&
+    model.draft === null &&
+    model.serverInput === null &&
+    serverOf(model.state) === "";
+  update(prefill ? { tabQuark: origin, serverInput: origin, serverFromTab: true } : { tabQuark: origin });
+};
+
 const applyState = async (result: Result<VaultState>): Promise<void> => {
   if (!result.ok) {
     if (model.draft === null) {
@@ -231,6 +264,7 @@ const applyState = async (result: Result<VaultState>): Promise<void> => {
     }
     return;
   }
+  probeSeq += 1;
   update({
     busy: false,
     error: "",
@@ -239,10 +273,15 @@ const applyState = async (result: Result<VaultState>): Promise<void> => {
     legacyUpgrade: null,
     totpChallenge: null,
     draft: null,
+    tabQuark: "",
+    serverInput: null,
+    serverFromTab: false,
     ...forgetGenerated(result.value),
   });
   if (result.value.kind === "unlocked") {
     await loadEntries();
+  } else {
+    void checkTabQuark(result.value);
   }
 };
 
@@ -250,6 +289,8 @@ const connectView = (): HTMLElement => {
   const legacy = model.legacyUpgrade;
   const totp = model.totpChallenge;
   const draft = model.draft;
+  const liveValue = (id: string): string | undefined => root.querySelector<HTMLInputElement>(`#${id}`)?.value;
+  const liveChecked = (id: string): boolean | undefined => root.querySelector<HTMLInputElement>(`#${id}`)?.checked;
   // A text field, not type="url", so an address without a scheme gets to normalizeServer instead of the browser's
   // "Please enter a URL."
   const server = h("input", {
@@ -258,12 +299,24 @@ const connectView = (): HTMLElement => {
     inputmode: "url",
     spellcheck: "false",
     placeholder: "https://quark.local",
-    value: legacy?.server ?? draft?.server ?? serverOf(model.state),
+    value: legacy?.server ?? draft?.server ?? model.serverInput ?? serverOf(model.state),
     autocomplete: "url",
     required: true,
   });
-  const username = h("input", { id: "username", type: "text", autocomplete: "username", value: legacy?.username ?? draft?.username ?? "", required: true });
-  const password = h("input", { id: "password", type: "password", autocomplete: "current-password", value: draft?.password ?? "", required: true });
+  const username = h("input", {
+    id: "username",
+    type: "text",
+    autocomplete: "username",
+    value: legacy?.username ?? draft?.username ?? liveValue("username") ?? "",
+    required: true,
+  });
+  const password = h("input", {
+    id: "password",
+    type: "password",
+    autocomplete: "current-password",
+    value: draft?.password ?? liveValue("password") ?? "",
+    required: true,
+  });
   const totpCode = h("input", {
     id: "totp-code",
     type: "text",
@@ -271,7 +324,7 @@ const connectView = (): HTMLElement => {
     spellcheck: "false",
     autocomplete: "one-time-code",
     "aria-describedby": "totp-code-hint",
-    value: draft?.totpCode ?? "",
+    value: draft?.totpCode ?? liveValue("totp-code") ?? "",
   });
   const totpField =
     totp === null
@@ -289,15 +342,18 @@ const connectView = (): HTMLElement => {
       totpCode.required = !totpField.hidden;
     }
   };
-  server.addEventListener("input", syncTotp);
   username.addEventListener("input", syncTotp);
   syncTotp();
-  const persist = h("input", { id: "persist", type: "checkbox", checked: draft?.persist ?? false });
+  const persist = h("input", { id: "persist", type: "checkbox", checked: draft?.persist ?? liveChecked("persist") ?? false });
   // Focus starts on the first field still to fill.
   [server, username, password, ...(totpField !== null && !totpField.hidden ? [totpCode] : [])]
     .find((input) => input.value === "")
     ?.setAttribute("data-autofocus", "");
-  const allowInsecure = h("input", { id: "allow-insecure", type: "checkbox", checked: draft?.allowInsecure ?? false });
+  const allowInsecure = h("input", {
+    id: "allow-insecure",
+    type: "checkbox",
+    checked: draft?.allowInsecure ?? liveChecked("allow-insecure") ?? false,
+  });
   const insecure = h(
     "div",
     { className: "error-box", role: "alert" },
@@ -308,8 +364,47 @@ const connectView = (): HTMLElement => {
     insecure.hidden = !needsInsecureConfirmation(server.value);
     allowInsecure.required = !insecure.hidden;
   };
-  server.addEventListener("input", syncInsecure);
-  syncInsecure();
+  const tabQuarkUi =
+    model.tabQuark === ""
+      ? null
+      : {
+          note: h("p", { className: "muted small field-note", id: "server-tab-note" }, t("popupTabQuarkNote", model.tabQuark)),
+          offer: h(
+            "div",
+            { className: "banner", id: "tab-quark-offer" },
+            h("div", { className: "grow field-note" }, t("popupTabQuarkOffer", model.tabQuark)),
+            h(
+              "button",
+              {
+                className: "link",
+                type: "button",
+                "aria-label": t("popupUseAddress", model.tabQuark),
+                onclick: (() =>
+                  update({
+                    error: "",
+                    serverInput: model.tabQuark,
+                    serverFromTab: true,
+                    draft: model.draft === null ? null : { ...model.draft, server: model.tabQuark },
+                  })) as EventListener,
+              },
+              t("popupUse"),
+            ),
+          ),
+        };
+  const syncTabQuark = (): void => {
+    if (tabQuarkUi === null) {
+      return;
+    }
+    const normalized = normalizeServer(server.value);
+    const usingTab = model.serverFromTab && normalized === model.tabQuark;
+    tabQuarkUi.note.hidden = !usingTab;
+    tabQuarkUi.offer.hidden = normalized === model.tabQuark;
+    if (usingTab) {
+      server.setAttribute("aria-describedby", "server-tab-note");
+    } else {
+      server.removeAttribute("aria-describedby");
+    }
+  };
   // Shown only while the form still names the server and account that asked, so the consent can't go elsewhere.
   const allowUpgrade = h("input", { id: "legacy-upgrade", type: "checkbox" });
   const upgrade =
@@ -327,9 +422,17 @@ const connectView = (): HTMLElement => {
       allowUpgrade.required = !upgrade.hidden;
     }
   };
-  server.addEventListener("input", syncUpgrade);
+  server.addEventListener("input", () => {
+    model = { ...model, serverInput: server.value, serverFromTab: false };
+    syncInsecure();
+    syncUpgrade();
+    syncTotp();
+    syncTabQuark();
+  });
   username.addEventListener("input", syncUpgrade);
+  syncInsecure();
   syncUpgrade();
+  syncTabQuark();
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
     // A second submit could record a second legacy-upgrade consent while the first connect is still out (#140).
@@ -388,7 +491,8 @@ const connectView = (): HTMLElement => {
           ),
         ),
         welcomeBanner(),
-        field("server", t("popupServer"), server),
+        field("server", t("popupServer"), server, tabQuarkUi?.note ?? null),
+        tabQuarkUi?.offer ?? null,
         insecure,
         field("username", t("popupUsername"), username),
         field("password", t("popupPassword"), password),
@@ -407,7 +511,16 @@ const connectView = (): HTMLElement => {
               {
                 className: "secondary",
                 type: "button",
-                onclick: (() => update({ editingAddress: false, error: "", legacyUpgrade: null, totpChallenge: null, draft: null })) as EventListener,
+                onclick: (() =>
+                  update({
+                    editingAddress: false,
+                    error: "",
+                    legacyUpgrade: null,
+                    totpChallenge: null,
+                    draft: null,
+                    serverInput: null,
+                    serverFromTab: false,
+                  })) as EventListener,
               },
               t("cancel"),
             )
@@ -933,9 +1046,17 @@ const currentTab = async (): Promise<Tab> => {
 
 const refresh = async (): Promise<void> => {
   const [state, settings] = await Promise.all([ask({ type: "state" }), ask({ type: "settings" })]);
-  update({ state, error: "", welcome: showWelcome(state, settings) ? "offered" : "hidden", ...forgetGenerated(state) });
+  update({
+    state,
+    error: "",
+    welcome: showWelcome(state, settings) ? "offered" : "hidden",
+    ...(notConnected(state) ? {} : { tabQuark: "", serverInput: null, serverFromTab: false }),
+    ...forgetGenerated(state),
+  });
   if (state.kind === "unlocked") {
     await loadEntries();
+  } else {
+    void checkTabQuark(state);
   }
 };
 

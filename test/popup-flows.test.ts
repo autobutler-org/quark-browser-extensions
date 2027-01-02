@@ -23,6 +23,7 @@ const worker = {
   otp: ok({ code: "123456", secondsLeft: 9 }) as Result<{ code: string; secondsLeft: number }>,
   resolveSave: ok(null) as Result<null>,
   entries: [] as EntrySummary[],
+  probeQuark: (() => Promise.resolve(false)) as (url: string) => Promise<boolean>,
   asked: [] as Request[],
 };
 
@@ -59,6 +60,8 @@ const answer = (request: Request): unknown => {
         worker.offer = null;
       }
       return worker.resolveSave;
+    case "probeQuark":
+      return worker.probeQuark(request.url);
     default:
       return undefined;
   }
@@ -66,6 +69,7 @@ const answer = (request: Request): unknown => {
 
 const browser = {
   url: "chrome-extension://quark/",
+  tabUrl: "https://example.com/login",
   siteAccess: true,
   grantSites: true,
   tabsOpened: [] as string[],
@@ -87,9 +91,19 @@ beforeEach(() => {
     otp: ok({ code: "123456", secondsLeft: 9 }),
     resolveSave: ok(null),
     entries: [],
+    probeQuark: () => Promise.resolve(false),
     asked: [],
   });
-  Object.assign(browser, { url: "chrome-extension://quark/", siteAccess: true, grantSites: true, tabsOpened: [], shortcut: "", clipboard: [], closed: 0 });
+  Object.assign(browser, {
+    url: "chrome-extension://quark/",
+    tabUrl: "https://example.com/login",
+    siteAccess: true,
+    grantSites: true,
+    tabsOpened: [],
+    shortcut: "",
+    clipboard: [],
+    closed: 0,
+  });
   storage = fakeChrome().chrome.storage;
   vi.stubGlobal("chrome", {
     i18n: fakeI18n(),
@@ -100,7 +114,7 @@ beforeEach(() => {
       sendMessage: (request: Request) => Promise.resolve(answer(request)),
     },
     tabs: {
-      query: () => Promise.resolve([{ id: 7, url: "https://example.com/login" }]),
+      query: () => Promise.resolve([{ id: 7, url: browser.tabUrl }]),
       create: ({ url }: { url: string }) => Promise.resolve(void browser.tabsOpened.push(url)),
       getCurrent: () => Promise.resolve(undefined),
     },
@@ -868,5 +882,128 @@ describe("screens for a Quark that can't open the vault", () => {
     const app = await openPopup();
     expect(heading(app)).toContain("Vault page of the Quark app");
     expect(buttonNamed(app, "Try again")).toBeDefined();
+  });
+});
+
+describe("offering the current tab's Quark address (#236)", () => {
+  it("prefills the tab's Quark origin while disconnected, asks the user to check it, and never auto-submits", async () => {
+    worker.state = { kind: "disconnected" };
+    browser.tabUrl = "https://my-quark.local:8443/login?next=/vault";
+    worker.probeQuark = () => Promise.resolve(true);
+
+    const app = await openPopup();
+    const serverField = app.querySelector<HTMLInputElement>("#server")!;
+    const note = app.querySelector<HTMLElement>("#server-tab-note")!;
+    expect(serverField.value).toBe("https://my-quark.local:8443");
+    expect(serverField.getAttribute("aria-describedby")).toBe("server-tab-note");
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toContain("https://my-quark.local:8443");
+    expect(note.textContent).toContain("current tab");
+    expect(app.querySelector<HTMLElement>("#tab-quark-offer")?.hidden).toBe(true);
+    expect(asked("probeQuark")).toEqual([{ type: "probeQuark", url: "https://my-quark.local:8443" }]);
+    expect(asked("connect")).toEqual([]);
+  });
+
+  it("keeps plain http and a non-default port exact, and still requires the unencrypted confirmation", async () => {
+    worker.state = { kind: "disconnected" };
+    browser.tabUrl = "http://192.168.1.20:8080/vault";
+    worker.probeQuark = () => Promise.resolve(true);
+
+    const app = await openPopup();
+    expect(app.querySelector<HTMLInputElement>("#server")?.value).toBe("http://192.168.1.20:8080");
+    const allowInsecure = app.querySelector<HTMLInputElement>("#allow-insecure")!;
+    expect(allowInsecure.closest<HTMLElement>(".error-box")?.hidden).toBe(false);
+    expect(allowInsecure.required).toBe(true);
+  });
+
+  it("leaves the form untouched on a non-Quark tab or a non-http(s) tab", async () => {
+    worker.state = { kind: "disconnected" };
+    browser.tabUrl = "https://example.com/login";
+    worker.probeQuark = () => Promise.resolve(false);
+    const webApp = await openPopup();
+    expect(webApp.querySelector<HTMLInputElement>("#server")?.value).toBe("");
+    expect(webApp.querySelector("#server-tab-note")).toBeNull();
+    expect(webApp.querySelector("#tab-quark-offer")).toBeNull();
+    expect(asked("probeQuark")).toEqual([{ type: "probeQuark", url: "https://example.com" }]);
+
+    worker.asked = [];
+    browser.tabUrl = "chrome://extensions";
+    worker.probeQuark = () => Promise.resolve(true);
+    const internalApp = await openPopup();
+    expect(internalApp.querySelector<HTMLInputElement>("#server")?.value).toBe("");
+    expect(asked("probeQuark")).toEqual([]);
+  });
+
+  it("keeps a different saved Quark address and offers the tab's address as a choice", async () => {
+    worker.state = { kind: "signedOut", server: "https://home.quark" };
+    browser.tabUrl = "http://192.168.1.20:8080/login";
+    worker.probeQuark = () => Promise.resolve(true);
+
+    const app = await openPopup();
+    expect(app.querySelector<HTMLInputElement>("#server")?.value).toBe("https://home.quark");
+    expect(app.querySelector<HTMLElement>("#server-tab-note")?.hidden).toBe(true);
+    const offer = app.querySelector<HTMLElement>("#tab-quark-offer")!;
+    expect(offer.hidden).toBe(false);
+    expect(offer.textContent).toContain("http://192.168.1.20:8080");
+
+    await click(app, "Use http://192.168.1.20:8080");
+    expect(app.querySelector<HTMLInputElement>("#server")?.value).toBe("http://192.168.1.20:8080");
+    expect(app.querySelector<HTMLElement>("#server-tab-note")?.hidden).toBe(false);
+    expect(app.querySelector<HTMLElement>("#tab-quark-offer")?.hidden).toBe(true);
+    expect(app.querySelector<HTMLInputElement>("#allow-insecure")?.required).toBe(true);
+    expect(asked("connect")).toEqual([]);
+  });
+
+  it("does not probe or show a redundant choice when the saved address already matches the tab", async () => {
+    worker.state = { kind: "signedOut", server: "https://quark.local" };
+    browser.tabUrl = "https://quark.local/login";
+    worker.probeQuark = () => Promise.resolve(true);
+
+    const app = await openPopup();
+    expect(app.querySelector<HTMLInputElement>("#server")?.value).toBe("https://quark.local");
+    expect(app.querySelector("#tab-quark-offer")).toBeNull();
+    expect(asked("probeQuark")).toEqual([]);
+  });
+
+  it("never overwrites an address the user started typing before the probe finished, and preserves typed credentials", async () => {
+    worker.state = { kind: "disconnected" };
+    browser.tabUrl = "https://tab.quark/login";
+    let finishProbe!: (value: boolean) => void;
+    worker.probeQuark = () => new Promise<boolean>((resolve) => (finishProbe = resolve));
+
+    const app = await openPopup();
+    typeInto(app, "server", "https://typed.quark");
+    typeInto(app, "username", "alice");
+    typeInto(app, "password", "secret");
+
+    finishProbe(true);
+    await settle();
+
+    expect(app.querySelector<HTMLInputElement>("#server")?.value).toBe("https://typed.quark");
+    expect(app.querySelector<HTMLInputElement>("#username")?.value).toBe("alice");
+    expect(app.querySelector<HTMLInputElement>("#password")?.value).toBe("secret");
+    expect(app.querySelector<HTMLElement>("#server-tab-note")?.hidden).toBe(true);
+    expect(app.querySelector<HTMLElement>("#tab-quark-offer")?.hidden).toBe(false);
+    expect(app.querySelector<HTMLElement>("#tab-quark-offer")?.textContent).toContain("https://tab.quark");
+  });
+
+  it("makes no probe on connected popups", async () => {
+    browser.tabUrl = "https://tab.quark/login";
+    worker.probeQuark = () => Promise.resolve(true);
+    const states: readonly VaultState[] = [
+      unlocked,
+      locked,
+      { kind: "notInitialized", server },
+      { kind: "unreachable", server, message: "fetch failed" },
+    ];
+    for (const state of states) {
+      worker.asked = [];
+      worker.state = state;
+      const app = await openPopup();
+      if (state.kind === "unreachable") {
+        await click(app, "Edit address");
+      }
+      expect(asked("probeQuark"), state.kind).toEqual([]);
+    }
   });
 });

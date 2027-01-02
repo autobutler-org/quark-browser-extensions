@@ -40,6 +40,15 @@ const quark = () => {
     const method = init?.method ?? "GET";
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     server.calls.push({ method, path, body });
+    if (method === "GET" && path === "/auth/status") {
+      return Promise.resolve(
+        url.hostname === "html.example"
+          ? new Response("<!doctype html><html></html>", { status: 200, headers: { "Content-Type": "text/html" } })
+          : url.hostname === "other.example"
+            ? json(404, { error: "not found" })
+            : json(200, { setup: true }),
+      );
+    }
     if (method === "GET" && path === "/auth/salt") {
       return Promise.resolve(json(200, { salt: wrappedVaultKey.saltPw, legacy: false, legacyRecovery: false }));
     }
@@ -711,5 +720,23 @@ describe("the popup's save offer", () => {
     expect(await fake.send({ type: "pendingOffer", tabId }, popup)).toMatchObject({ kind: "save" });
     fired(fake.chrome.tabs.onRemoved, tabId);
     expect(await fake.send({ type: "pendingOffer", tabId }, popup)).toBeNull();
+  });
+});
+
+describe("probing whether a tab is a Quark (#236)", () => {
+  it("probes the origin while disconnected and rejects HTML 200 and non-Quark tabs", async () => {
+    await start({ signedIn: false });
+    expect(await fake.send({ type: "probeQuark", url: "http://192.168.1.20:8080/login" }, popup)).toBe(true);
+    expect(await fake.send({ type: "probeQuark", url: "https://html.example/" }, popup)).toBe(false);
+    expect(await fake.send({ type: "probeQuark", url: "https://other.example/" }, popup)).toBe(false);
+    expect(await fake.send({ type: "probeQuark", url: "chrome://extensions/" }, popup)).toBe(false);
+    expect(calls("GET", "/auth/status")).toHaveLength(3);
+  });
+
+  it("makes no network check when already connected, even while locked", async () => {
+    await start({ signedIn: true });
+    await lockHere();
+    expect(await fake.send({ type: "probeQuark", url: "https://quark.local/" }, popup)).toBe(false);
+    expect(calls("GET", "/auth/status")).toEqual([]);
   });
 });

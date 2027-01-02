@@ -70,6 +70,7 @@ const requests: { [K in Request["type"]]: Extract<Request, { type: K }> } = {
   resolveSave: { type: "resolveSave", action: "save" },
   neverSaveList: { type: "neverSaveList" },
   removeNeverSave: { type: "removeNeverSave", host: "github.com" },
+  probeQuark: { type: "probeQuark", url: "https://quark.local" },
 };
 
 const allTypes = Object.keys(requests) as Request["type"][];
@@ -105,6 +106,7 @@ const audience: Record<Request["type"], Audience> = {
   resolveSave: "both",
   neverSaveList: "pages",
   removeNeverSave: "pages",
+  probeQuark: "pages",
 };
 
 const pagesAccept = (type: Request["type"]): boolean => audience[type] === "pages" || audience[type] === "both";
@@ -146,6 +148,7 @@ const pageHandlerNames = [
   "removeNeverSave",
   "settings",
   "saveSettings",
+  "probeQuark",
 ] as const satisfies readonly (keyof ExtensionPageHandlers)[];
 
 const contentHandlerNames = [

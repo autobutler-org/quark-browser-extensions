@@ -223,7 +223,11 @@ export const startMockQuark = async (port?: number): Promise<Target> => {
       });
       return Promise.resolve();
     },
-    stop: () => new Promise((resolve) => server.close(() => resolve())),
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 };
 

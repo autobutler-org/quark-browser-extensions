@@ -2,6 +2,7 @@ import { createApi } from "../shared/api";
 import { formatNumber, t } from "../shared/i18n";
 import {
   hostOf,
+  httpOrigin,
   insecureServerRefusal,
   normalizeHost,
   normalizeServer,
@@ -524,6 +525,14 @@ const signOut = async (): Promise<Responses["signOut"]> => {
   return ok(await currentState());
 };
 
+const probeQuark = async (url: string): Promise<boolean> => {
+  const origin = httpOrigin(url);
+  if (origin === "" || (await loadConnection()) !== null) {
+    return false;
+  }
+  return api.isQuark(origin);
+};
+
 const forExtensionPages: ExtensionPageHandlers = {
   state: () => currentState(),
   connect: (request) => connect(request),
@@ -550,6 +559,7 @@ const forExtensionPages: ExtensionPageHandlers = {
     menuOrigin = null;
     return saveSettings(request.settings).then(applyIdleInterval);
   },
+  probeQuark: (request) => probeQuark(request.url),
 };
 
 const forContentScripts: ContentScriptHandlers = {
