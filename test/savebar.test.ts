@@ -107,4 +107,20 @@ describe("showSaveBar", () => {
     await vi.waitFor(() => expect(root.querySelector("[role=alert]")?.textContent).toBe("Vault is locked"));
     expect(root.host.isConnected).toBe(true);
   });
+
+  it("uses the 3:1 outline border, system-ui font stack, 6px/12px radii, and 3-lobe Quark mark", () => {
+    const { root } = show();
+    const rules = root.adoptedStyleSheets.flatMap((sheet) => [...sheet.cssRules]);
+    const sheetText = rules.map((rule) => rule.cssText).join("\n");
+    const bar = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".bar") as CSSStyleRule;
+    expect(sheetText).not.toContain("IBM Plex");
+    expect(bar.style.border).toBe("1px solid var(--control)");
+    expect(bar.style.borderRadius).toBe("12px");
+    for (const [, radius = ""] of sheetText.matchAll(/border-radius:\s*([^;]+);/g)) {
+      expect(["4px", "6px", "12px"]).toContain(radius.trim());
+    }
+    const paths = [...root.querySelectorAll(".mark svg path")].map((path) => path.getAttribute("d") ?? "");
+    expect(paths).toHaveLength(1);
+    expect((paths[0]?.match(/A/g) ?? []).length).toBe(6);
+  });
 });

@@ -8,18 +8,18 @@ const css = `
 .bar {
   position: fixed; top: 16px; right: 16px; z-index: 2147483647; width: 340px; box-sizing: border-box;
   max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto;
-  padding: 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
-  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.35); color: var(--fg);
-  font: 14px/1.4 "IBM Plex Sans", system-ui, sans-serif; display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--control);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28); color: var(--fg);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; gap: 16px;
 }
 .bar:focus { outline: none; }
-.bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bar:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: 2px; }
 @media (max-width: 372px) {
   .bar { top: 8px; right: 8px; }
 }
-.head { display: flex; gap: 10px; align-items: flex-start; }
+.head { display: flex; gap: 8px; align-items: flex-start; }
 .mark {
-  width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; background: var(--primary); color: var(--primary-fg);
+  width: 28px; height: 28px; flex-shrink: 0; border-radius: 6px; background: var(--primary); color: var(--primary-fg);
   display: flex; align-items: center; justify-content: center;
 }
 .head > div:last-child { min-width: 0; }
@@ -28,13 +28,13 @@ const css = `
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .spacer { flex-grow: 1; }
 button {
-  min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--control); background: var(--card);
-  color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  min-height: 36px; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--control); background: var(--card);
+  color: var(--secondary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
-button.quiet { padding: 6px 0; border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
+button.quiet { padding: 8px 0; border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
 button.quiet:hover { color: var(--fg); }
-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button:focus-visible { outline: var(--focus-width, 2px) solid var(--focus); outline-offset: 2px; }
 .error { font-size: 13px; color: var(--error-fg); }
 `;
 

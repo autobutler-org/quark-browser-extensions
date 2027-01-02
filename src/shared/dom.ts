@@ -62,7 +62,8 @@ export const icon = (doc: Document, paths: readonly string[], size = 16): SVGSVG
 };
 
 export const icons = {
-  quark: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"],
+  // Quark's 3-lobe mark (matching static/icons/icon-128.png): three outer lobe arcs joined by three tangent concave waists.
+  quark: ["M8.98 8.07A3.4 3.4 0 1 1 15.02 8.07A4.2 4.2 0 0 0 18.56 14.20A3.4 3.4 0 1 1 15.54 19.43A4.2 4.2 0 0 0 8.46 19.43A3.4 3.4 0 1 1 5.44 14.20A4.2 4.2 0 0 0 8.98 8.07Z"],
   lock: ["M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z", "M8 11V7a4 4 0 0 1 8 0v4"],
   key: ["M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M10.8 12.2 21 2", "m18 5 3 3", "m15 8 3 3"],
   copy: ["M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z", "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"],

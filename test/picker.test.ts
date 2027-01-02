@@ -366,15 +366,27 @@ describe("attachPicker", () => {
     picker.destroy();
   });
 
-  it("styles itself from the shared theme tokens, not hard-coded colours", () => {
+  it("styles itself from the shared theme tokens, with a 3:1 outline border, system-ui fallback, and 3-lobe mark", () => {
     const roots = openShadows();
     const field = document.createElement("input");
     document.body.append(field);
     const picker = attachPicker(field, [], "localhost", { onPick: () => Promise.resolve(null) });
     const rules = (roots[0]?.adoptedStyleSheets ?? []).flatMap((sheet) => [...sheet.cssRules]);
+    const sheetText = rules.map((rule) => rule.cssText).join("\n");
     const panel = rules.find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".panel") as CSSStyleRule;
-    expect(rules.map((rule) => rule.cssText).join("\n")).toContain("prefers-color-scheme: light");
+    expect(sheetText).toContain("prefers-color-scheme: light");
+    expect(sheetText).toContain("prefers-contrast: more");
+    expect(sheetText).not.toContain("IBM Plex");
     expect(panel.style.maxWidth).toBe("calc(-16px + 100vw)");
+    expect(panel.style.border).toBe("1px solid var(--control)");
+    expect(panel.style.borderRadius).toBe("12px");
+    for (const [, radius = ""] of sheetText.matchAll(/border-radius:\s*([^;]+);/g)) {
+      expect(["4px", "6px", "12px"]).toContain(radius.trim());
+    }
+    const paths = [...(roots[0]?.querySelectorAll(".trigger svg path") ?? [])].map((path) => path.getAttribute("d") ?? "");
+    // A single 3-lobe trefoil path (3 outer lobe arcs + 3 concave waist arcs), not two concentric circles.
+    expect(paths).toHaveLength(1);
+    expect((paths[0]?.match(/A/g) ?? []).length).toBe(6);
     picker.destroy();
   });
 });
