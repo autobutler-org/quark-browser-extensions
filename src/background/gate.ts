@@ -70,6 +70,7 @@ export type ExtensionPageHandlers = Readonly<{
   removeNeverSave: (request: Of<"removeNeverSave">) => Promise<unknown>;
   settings: () => Promise<unknown>;
   saveSettings: (request: Of<"saveSettings">) => Promise<unknown>;
+  probeQuark: (request: Of<"probeQuark">) => Promise<unknown>;
 }>;
 
 export type ContentScriptHandlers = Readonly<{
@@ -134,6 +135,8 @@ export const forExtensionPages = (
       return handlers.settings();
     case "saveSettings":
       return handlers.saveSettings(request);
+    case "probeQuark":
+      return handlers.probeQuark(request);
     default:
       return null;
   }

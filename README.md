@@ -75,7 +75,7 @@ From the built manifests (`.output/*/manifest.json`):
 | Permission | Why |
 | --- | --- |
 | `storage` | Settings, the session token and the open vault key (`storage.session`), and the encrypted "stay signed in" copy of the token. The Quark address is kept in IndexedDB, not here |
-| `activeTab` | Reading the active tab's URL when you fill from the popup, shortcut or menu |
+| `activeTab` | Reading the active tab's URL when you fill from the popup, shortcut or menu, or when the disconnected popup checks whether the current tab is a Quark to offer its address |
 | `idle` | Chrome locks on a screen lock and, optionally, after the selected idle time. Firefox always locks after the selected idle time because it cannot distinguish a locked screen |
 | `contextMenus` | The right-click **Quark Vault** menu on editable fields |
 | `privacy` (optional) | Asked for only when you turn off the browser's own password saving |
@@ -83,7 +83,7 @@ From the built manifests (`.output/*/manifest.json`):
 | Content script on `http://*/*` and `https://*/*` | Finds login fields and draws the in-field button. It never receives a password until the worker checks the frame |
 | `host_permissions` for `http://*/*` and `https://*/*` (Firefox only) | Firefox doesn't grant them at install, so the popup offers **Allow** when they're off; Chrome doesn't need them |
 
-The extension talks only to the Quark address you enter. The extension pages' content security policy is
+The extension talks only to the Quark address you connect to (plus, when you open the popup while not signed in, an unauthenticated `GET <origin>/api/v0/auth/status` check on the active tab to see whether to offer its address). The extension pages' content security policy is
 `script-src 'self'; object-src 'none'; base-uri 'none'`.
 
 ## Install (sideload)
@@ -95,8 +95,8 @@ The extension talks only to the Quark address you enter. The extension pages' co
 3. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick that folder.
 4. Click the Quark Vault toolbar button and connect to your Quark (for example `https://quark.local`).
 
-If your Quark uses a self-signed certificate, open its address in Chrome once and accept the certificate. The
-extension can't reach a server Chrome doesn't trust.
+If your Quark uses a self-signed certificate, open its address in the browser once and accept the certificate. The
+extension can't reach a server the browser doesn't trust.
 
 ## Firefox
 

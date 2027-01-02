@@ -29,7 +29,7 @@ repeats these).
 > Stores the user's settings (inline button, badge, auto-submit, idle locking), the list of sites the user chose never to save logins for, and the signed-in session. The session token lives in storage.session, which is memory only and closed to content scripts. A single-use consent to upgrade an older account also lives there and is valid for five minutes. While the vault is unlocked, its key is kept in storage.session too, and dropped when the vault locks. If the user ticks "Stay signed in", an AES-GCM encrypted copy of the token is kept in storage.local; its key is non-extractable and lives in the extension's IndexedDB. The vault key is never put in storage.local. No password or decrypted vault entry is ever stored.
 
 **activeTab**
-> Lets the popup, the keyboard shortcut and the right-click menu work on the page the user is on: they read that tab's address to find its logins and send the fill to it. The extension has no tabs permission and cannot see other tabs' addresses.
+> Lets the popup, the keyboard shortcut and the right-click menu work on the page the user is on: they read that tab's address to find its logins and send the fill to it, and when the popup is opened while not signed in on an http or https tab, to check whether that tab's origin is a Quark so the connect form can offer its address. The extension has no tabs permission and cannot see other tabs' addresses.
 
 **idle**
 > On Chrome, locks the vault whenever the screen locks and, if the user turns on idle locking, after 5, 15 or 30 minutes idle. Firefox cannot report a screen lock, so there idle locking is always on and locks the vault after the selected 5, 15 or 30 minutes.
@@ -49,7 +49,7 @@ repeats these).
 > Firefox only: Firefox lets the user withhold access to websites. When it is withheld, the popup offers an "Allow" button that asks for these host permissions. Chrome grants the content script's access at install and needs no host_permissions.
 
 **Remote code (Chrome: "Are you using remote code?")**
-> No. All JavaScript is in the package. The extension pages' content security policy is script-src 'self'; object-src 'none'; base-uri 'none'. The only network requests go to the Quark server address the user typed in, and they carry JSON, never code.
+> No. All JavaScript is in the package. The extension pages' content security policy is script-src 'self'; object-src 'none'; base-uri 'none'. Network requests go only to the Quark server address the user connects to — plus, when opening the popup while not signed in on an http or https tab, one unauthenticated GET <origin>/api/v0/auth/status check on that tab's origin carrying no credentials or cookies — and they carry JSON, never code.
 
 ## Data use
 
@@ -75,11 +75,15 @@ entries, one-time code secrets.
 
 ### What leaves the device
 
-Only requests to the Quark address the user enters, at `<address>/api/v0/…`,
-with `credentials: "omit"` (no cookies):
+Requests go only to the Quark address the user chooses and connects to, at
+`<address>/api/v0/…` — plus, when the popup is opened while not signed in on an
+http or https page, one unauthenticated `GET <origin>/api/v0/auth/status` check
+to see whether that active tab is a Quark — always with `credentials: "omit"`
+(no cookies):
 
 | Request | Sends |
 | --- | --- |
+| `GET /auth/status` | Only when the popup opens while not signed in on an http(s) tab whose origin differs from any saved Quark address: nothing (no username, password, token or cookies). Checks whether the active tab answers JSON `{ setup: boolean }` so the connect form can offer its origin |
 | `GET /auth/salt`, `POST /auth/login` | Username and an Argon2id + HKDF auth key derived from the account password. For an account the Quark marks legacy, the password accompanies the key only after a single-use consent; never over non-loopback plain http, and never after that account has signed in with a key |
 | `POST /auth/logout` | The session token |
 | `GET /vault/key` | The session token. Returns the vault key wrapped under a key only the account password derives; the extension unwraps it on the device |
@@ -87,9 +91,11 @@ with `credentials: "omit"` (no cookies):
 | `POST /vault/items`, `PUT /vault/items/{id}` | When the user clicks Save or Update: the login encrypted on the device (XChaCha20-Poly1305), its nonce and format version. Nothing in the clear |
 
 There is no analytics, telemetry, crash reporting, advertising or update check of
-our own, and no request to any other host. The page addresses the extension sees
-are used in the browser to match logins and are not sent anywhere, except the
-origin of a login the user chooses to save.
+our own, and no request to any third-party service. Beyond the unauthenticated
+`GET /api/v0/auth/status` check on the active tab when opening the popup while
+not signed in, the page addresses the extension sees are used in the browser to
+match logins and are not sent anywhere, except the origin of a login the user
+chooses to save.
 
 ### Chrome Web Store data usage form
 

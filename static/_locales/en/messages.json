@@ -408,7 +408,7 @@
     "message": "Check the address, then try again."
   },
   "addressTriedHttps": {
-    "message": "Tried $ORIGIN$. If your Quark serves plain http, edit the address to http://$HOST$.",
+    "message": "Tried $ORIGIN$. If it uses a self-signed certificate, open $ORIGIN$ in the browser and accept it first. If your Quark serves plain http, edit the address to http://$HOST$.",
     "placeholders": {
       "origin": {
         "content": "$1"
@@ -621,6 +621,35 @@
     "description": "HOST is the Quark's address.",
     "placeholders": {
       "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupTabQuarkNote": {
+    "message": "From the current tab ($ORIGIN$). Check that this is your Quark before signing in.",
+    "description": "ORIGIN is the scheme, host and port of the active tab.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupTabQuarkOffer": {
+    "message": "Current tab looks like a Quark: $ORIGIN$. Check that it is your Quark before using it.",
+    "description": "ORIGIN is the scheme, host and port of the active tab.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupUse": {
+    "message": "Use"
+  },
+  "popupUseAddress": {
+    "message": "Use $ORIGIN$",
+    "placeholders": {
+      "origin": {
         "content": "$1"
       }
     }

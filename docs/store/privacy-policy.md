@@ -1,6 +1,6 @@
 # Quark Vault privacy policy
 
-Effective 14 October 2026. Applies to the Quark Vault browser extension for
+Effective 1 January 2027. Applies to the Quark Vault browser extension for
 Chrome, Edge and Firefox.
 
 ## The short version
@@ -11,8 +11,13 @@ else. It has no analytics, telemetry, advertising or tracking.
 
 ## What the extension sends, and to whom
 
-Every network request goes to the Quark address you type into the extension,
-and nowhere else. Those requests are how it does its job:
+Sign-in and vault requests go only to the Quark address you choose and connect
+to in the extension. When you open the popup while not signed in on an `http`
+or `https` tab, the extension also makes one unauthenticated request to
+`<tab origin>/api/v0/auth/status` (with no username, password, session token or
+cookies) to check whether that tab is a Quark so it can offer its address on
+the connect form; nothing is signed in to unless you confirm and submit the
+form. Those requests are how it does its job:
 
 - **Signing in:** your username and an authentication key derived from your
   account password on your device (Argon2id, as the Quark app does). Your account
@@ -38,9 +43,11 @@ After sign-in, authenticated requests carry the session token your Quark issued.
 The session appears in your Quark under Settings › Sessions, where you can
 revoke it.
 
-The addresses of the pages you visit are used inside your browser to find
-matching logins. They are not recorded or sent anywhere, except the address of a
-login you choose to save.
+While connected, the addresses of the pages you visit are used inside your
+browser to find matching logins. They are not recorded or sent anywhere, except
+the address of a login you choose to save (and, when not signed in and you open
+the popup, the unauthenticated `/api/v0/auth/status` check on the active tab's
+origin described above).
 
 ## What the extension keeps on your device
 

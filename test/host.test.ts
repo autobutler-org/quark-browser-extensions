@@ -1,4 +1,4 @@
-import { hostOf, isFallback, isSecurePage, mayHaveOtp, normalizeServer, primaryMatches, searchEntries } from "../src/shared/host";
+import { hostOf, httpOrigin, isFallback, isSecurePage, mayHaveOtp, normalizeServer, primaryMatches, searchEntries } from "../src/shared/host";
 import { frameMayFill, hostMatches, matchEntries, mayFill } from "../src/shared/hostMatch";
 import type { EntrySummary, MatchMode } from "../src/shared/types";
 
@@ -496,5 +496,23 @@ describe("equivalent domains", () => {
         equivalentDomains: groups,
       }),
     ).toBe(true);
+  });
+});
+
+describe("httpOrigin (#236)", () => {
+  it.each([
+    ["https://quark.local/login?next=/vault", "https://quark.local"],
+    ["http://192.168.1.20:8080/vault#top", "http://192.168.1.20:8080"],
+    ["https://[::1]:8443/", "https://[::1]:8443"],
+    ["http://user:pass@127.0.0.1:9000/login", "http://127.0.0.1:9000"],
+    ["chrome://extensions/", ""],
+    ["moz-extension://quark/popup.html", ""],
+    ["about:blank", ""],
+    ["file:///Users/alice/index.html", ""],
+    ["ftp://quark.local/", ""],
+    ["quark.local", ""],
+    ["", ""],
+  ])("%s → %s", (input, expected) => {
+    expect(httpOrigin(input)).toBe(expected);
   });
 });

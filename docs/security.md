@@ -20,6 +20,16 @@ The extension doesn't store the confirmation. You confirm again each time you si
 
 The code is in `src/shared/host.ts` (`isLoopbackHost`, `serverTransport`, `needsInsecureConfirmation`) and in `connect` in `src/background/index.ts`.
 
+## Offering the active tab's Quark address
+
+When you open the popup while not signed in (`disconnected` or `signedOut`), if the active tab is on an `http://` or `https://` URL whose origin differs from any saved Quark address, the popup asks the worker (`probeQuark`) to check whether that origin is a Quark (`GET <origin>/api/v0/auth/status`, `credentials: "omit"`, `redirect: "error"`, 3 s timeout, with no username, password, session token or cookies). It accepts only an HTTP 200 JSON response from that exact origin with a boolean `setup` field; HTML 200 pages, redirects, errors and timeouts are ignored so the connect form stays as it was. Connected popups make no such check, and `probeQuark` is accepted only from the extension's own pages.
+
+This probe is convenience, not authentication: any website can answer `{ "setup": true }`. To prevent a look-alike tab from collecting credentials silently:
+
+- With no saved or typed address, the connect form fills in the tab's exact origin (scheme, host and port), displays that full origin plainly beside a note that it came from the current tab and asks you to check that it is your Quark, and never submits the form automatically.
+- If you already have a different saved Quark address, or have started typing one before the probe returns, the field is left alone and the tab's origin is offered as an explicit choice (`Use`).
+- A plain `http://` origin keeps its `http://` scheme and non-default port, so the unencrypted connection warning and confirmation tick above still apply before `connect` can run.
+
 ## The end-to-end encrypted vault
 
 Each account has its own vault, encrypted on the client the way the Quark app does it (autobutler-org/quark#3456). The Quark stores only the vault key wrapped and each item as ciphertext, and never holds anything that opens either. The code is `src/shared/deriveAuthKey.ts`, `src/shared/vaultCrypto.ts` and `src/background/vault.ts`.

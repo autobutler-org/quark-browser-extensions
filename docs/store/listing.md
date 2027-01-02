@@ -34,7 +34,7 @@ as the same text and can be edited.
 
 ## Long description
 
-> Quark Vault fills website logins from the password vault on your own Quark server. It is a companion to Quark, not a cloud service: the extension talks only to the Quark address you enter, and nothing goes to us or anyone else.
+> Quark Vault fills website logins from the password vault on your own Quark server. It is a companion to Quark, not a cloud service: the extension talks only to your Quark (and checks whether your current tab is a Quark when you open the popup to connect), and nothing goes to us or anyone else.
 >
 > **What it does**
 >

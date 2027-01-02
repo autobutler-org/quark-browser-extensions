@@ -1,7 +1,7 @@
 import { fromBase64, type DeriveKeys, type KdfCost, type UpgradeLedger } from "./authKey";
 import { deriveKeys, standardCost } from "./deriveAuthKey";
 import { extensionTooOld, legacyAgain, legacyInsecure, legacyUpgradeNeeded, quarkTooOld } from "./errors";
-import { serverTransport } from "./host";
+import { httpOrigin, serverTransport } from "./host";
 import { err, ok, type ApiError, type Connection, type Result } from "./types";
 import type { SealedItem } from "./vaultCrypto";
 
@@ -159,6 +159,10 @@ export type SignedIn = Readonly<{ token: string; salt: Uint8Array; vaultWrapKey:
 
 type AuthSalt = Readonly<{ salt: Uint8Array; legacy: boolean }>;
 
+export const probeTimeoutMs = 3_000;
+
+const isAuthStatus = (payload: unknown): boolean => typeof field(payload, "setup") === "boolean";
+
 // GET /auth/salt answers 401 or 404 on a Quark from before auth keys, or 200
 // with its web app's index.html before setup, so anything without a salt in it
 // means the Quark is too old to take an auth key.
@@ -242,6 +246,36 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
   };
 
   return {
+    // GET /auth/status needs no session and answers JSON with a boolean `setup` on a Quark. Used only
+    // while not connected to see whether the active tab's origin can be offered on the connect form (#236).
+    isQuark: async (origin: string, timeoutMs = probeTimeoutMs): Promise<boolean> => {
+      const server = httpOrigin(origin);
+      if (server === "") {
+        return false;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const url = `${server}/api/v0/auth/status`;
+        const response = await fetchFn(url, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          signal: controller.signal,
+        });
+        if (response.status !== 200 || answeredFrom(url, response) !== null) {
+          return false;
+        }
+        return isAuthStatus(await readJson(response));
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     // Quark v0.47.0+ takes an auth key derived from the password, never the
     // password alone (autobutler-org/quark#2430). An account the Quark marks
     // legacy has no auth key yet, so it is sent the password beside the key
