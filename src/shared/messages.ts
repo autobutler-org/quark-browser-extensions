@@ -2,7 +2,7 @@ import type { SaveAction, SaveOffer } from "../background/save";
 import type { SiteMatch } from "./host";
 import type { CharClass } from "./password";
 import type { OtpCode } from "./totp";
-import type { Credentials, EntrySummary, MatchMode, Result, Settings, VaultState } from "./types";
+import type { Credentials, EntrySummary, MatchMode, Result, Settings, VaultHealth, VaultState } from "./types";
 
 export type Request =
   | Readonly<{ type: "state" }>
@@ -19,7 +19,9 @@ export type Request =
   // The account's login password, which opens the vault key's wrap in the worker and is never sent anywhere.
   | Readonly<{ type: "unlock"; password: string }>
   | Readonly<{ type: "lock" }>
-  | Readonly<{ type: "entries" }>
+  | Readonly<{ type: "entries"; fresh?: boolean }>
+  | Readonly<{ type: "vaultHealth" }>
+  | Readonly<{ type: "confirmVaultIntegrity"; token: string }>
   | Readonly<{ type: "matches"; pageUrl?: string }>
   | Readonly<{ type: "fillFromPage"; entryId: number }>
   // A frame's answer to a probe: whether the <iframe> its child frame announced itself from is shown (#141).
@@ -60,6 +62,8 @@ export type Responses = {
   unlock: Result<VaultState>;
   lock: Result<VaultState>;
   entries: Result<readonly EntrySummary[]>;
+  vaultHealth: VaultHealth;
+  confirmVaultIntegrity: Result<null>;
   matches: Result<readonly SiteMatch[]>;
   fillFromPage: Result<Credentials & Readonly<{ autoSubmit: boolean }>>;
   frameReport: null;

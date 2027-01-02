@@ -4,7 +4,7 @@ import { totpAt, wrongTotp } from "./support/totp.ts";
 
 const logins = (wire: Logged[]) =>
   wire
-    .filter((request) => request.method === "POST" && request.path === "/api/v0/auth/login")
+    .filter((request) => request.method === "POST" && request.path === "/api/v1/auth/login")
     .map((request) => request.body as Record<string, unknown>);
 
 test("the Quark refuses a password-only sign-in with 426", async ({ quark }) => {
@@ -26,7 +26,7 @@ test("signs in with the auth key, never the password, and keeps the token in ses
 
   const wire = await quark.wire();
   expect(wire.map((request) => `${request.method} ${request.path}`)).toContain(
-    `GET /api/v0/auth/salt?username=${quark.seed.owner.username}`,
+    `GET /api/v1/auth/salt?username=${quark.seed.owner.username}`,
   );
   const sent = logins(wire);
   expect(sent).toHaveLength(2);
@@ -172,7 +172,7 @@ test("signing out ends the session on the Quark and forgets the token", async ({
   await options.getByRole("button", { name: "Sign out" }).click();
 
   await expect.poll(async () => (await quark.wire()).map((request) => `${request.method} ${request.path}`)).toContain(
-    "POST /api/v0/auth/logout",
+    "POST /api/v1/auth/logout",
   );
   await expect.poll(() => storedConnection(worker)).toEqual({ session: undefined, local: undefined });
   expect((await quark.api.call("GET", "/vault/key", undefined, token)).status).toBe(401);

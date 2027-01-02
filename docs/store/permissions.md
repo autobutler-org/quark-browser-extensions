@@ -49,7 +49,7 @@ repeats these).
 > Firefox only: Firefox lets the user withhold access to websites. When it is withheld, the popup offers an "Allow" button that asks for these host permissions. Chrome grants the content script's access at install and needs no host_permissions.
 
 **Remote code (Chrome: "Are you using remote code?")**
-> No. All JavaScript is in the package. The extension pages' content security policy is script-src 'self'; object-src 'none'; base-uri 'none'. Network requests go only to the Quark server address the user connects to — plus, when opening the popup while not signed in on an http or https tab, one unauthenticated GET <origin>/api/v0/auth/status check on that tab's origin carrying no credentials or cookies — and they carry JSON, never code.
+> No. All JavaScript is in the package. The extension pages' content security policy is script-src 'self'; object-src 'none'; base-uri 'none'. Network requests go only to the Quark server address the user connects to — plus, when opening the popup while not signed in on an http or https tab, one unauthenticated GET <origin>/api/v1/auth/status check on that tab's origin carrying no credentials or cookies — and they carry JSON, never code.
 
 ## Data use
 
@@ -68,6 +68,7 @@ All of it stays in the browser profile. Nothing is stored on any server we run.
 | Sites the user chose "Never for this site" on | `storage.local` (hosts only) | Until removed in the options |
 | One-time consent to upgrade a legacy account | `storage.session`, as a SHA-256 hash of server and username plus its time | Valid for five minutes; removed by the next legacy-upgrade check or when the browser quits |
 | Which accounts already sign in with an auth key | Extension IndexedDB, as SHA-256 hashes of server and username | Until the extension or its site data is removed |
+| Per-account vault integrity head pins (65 bytes: key fingerprint, counter, manifest hash and timestamp; no secrets or entry data) | Extension IndexedDB, keyed by SHA-256 hash of normalized server and username | Survives sign-out and 401 so a revoked session cannot hide a rolled-back vault; removed when the extension or its site data is removed |
 | A sign-in captured on submit (username and password) | Background memory, per tab | Two minutes at most, or until the user answers the save bar, the tab navigates on, or closes |
 | A generated password shown in the popup | Popup memory | Until dismissed, the vault locks, or the popup closes |
 
@@ -77,8 +78,8 @@ entries, one-time code secrets.
 ### What leaves the device
 
 Requests go only to the Quark address the user chooses and connects to, at
-`<address>/api/v0/…` — plus, when the popup is opened while not signed in on an
-http or https page, one unauthenticated `GET <origin>/api/v0/auth/status` check
+`<address>/api/v1/…` — plus, when the popup is opened while not signed in on an
+http or https page, one unauthenticated `GET <origin>/api/v1/auth/status` check
 to see whether that active tab is a Quark — always with `credentials: "omit"`
 (no cookies):
 
@@ -90,12 +91,12 @@ to see whether that active tab is a Quark — always with `credentials: "omit"`
 | `GET /settings/public` | Nothing (reads the connected Quark's household theme color while signed in) |
 | `GET /settings/me` | The session token (reads the signed-in account's theme color override, if set) |
 | `GET /vault/key` | The session token. Returns the vault key wrapped under a key only the account password derives; the extension unwraps it on the device |
-| `GET /vault/items`, `GET /vault/items/{id}` | The session token. Returns ciphertext the extension decrypts on the device |
-| `POST /vault/items`, `PUT /vault/items/{id}` | When the user clicks Save or Update: the login encrypted on the device (XChaCha20-Poly1305), its nonce and format version. Nothing in the clear |
+| `GET /vault/state` | The session token. Returns the vault's compare-and-swap counter, authenticated integrity manifest and encrypted items, which the extension verifies and decrypts on the device |
+| `POST /vault/commit` | When bootstrapping an initial manifest, confirming a recovery check, or clicking Save or Update: the expected counter, updated keyed-BLAKE2b integrity manifest, and any new or updated login encrypted on the device (XChaCha20-Poly1305) with its random item ID, nonce and format version. Nothing in the clear |
 
 There is no analytics, telemetry, crash reporting, advertising or update check of
 our own, and no request to any third-party service. Beyond the unauthenticated
-`GET /api/v0/auth/status` check on the active tab when opening the popup while
+`GET /api/v1/auth/status` check on the active tab when opening the popup while
 not signed in, the page addresses the extension sees are used in the browser to
 match logins and are not sent anywhere, except the origin of a login the user
 chooses to save.

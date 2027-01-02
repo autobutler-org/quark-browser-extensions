@@ -78,7 +78,7 @@ describe("matching logins to the page by origin", () => {
     const fetchSpy = await startWorker();
     await fake.send({ type: "matches", pageUrl: "http://localhost:8087/" }, popup);
     await fake.send({ type: "matches", pageUrl: "http://localhost:8099/" }, popup);
-    expect(fetched(fetchSpy)).toEqual([`${connection.server}/api/v0/vault/items`]);
+    expect(fetched(fetchSpy)).toEqual([`${connection.server}/api/v1/vault/state`]);
   });
 
   it("badges only the logins for this origin, never the fallbacks", async () => {

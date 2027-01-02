@@ -57,7 +57,9 @@ export type ExtensionPageHandlers = Readonly<{
   signOut: () => Promise<unknown>;
   unlock: (request: Of<"unlock">) => Promise<unknown>;
   lock: () => Promise<unknown>;
-  entries: () => Promise<unknown>;
+  entries: (request: Of<"entries">) => Promise<unknown>;
+  vaultHealth: () => Promise<unknown>;
+  confirmVaultIntegrity: (request: Of<"confirmVaultIntegrity">) => Promise<unknown>;
   matches: (request: Of<"matches">) => Promise<unknown>;
   fillInTab: (request: Of<"fillInTab">) => Promise<unknown>;
   fillAnyway: (request: Of<"fillAnyway">) => Promise<unknown>;
@@ -111,7 +113,11 @@ export const forExtensionPages = (
     case "lock":
       return handlers.lock();
     case "entries":
-      return handlers.entries();
+      return handlers.entries(request);
+    case "vaultHealth":
+      return handlers.vaultHealth();
+    case "confirmVaultIntegrity":
+      return handlers.confirmVaultIntegrity(request);
     case "matches":
       return handlers.matches(request);
     case "fillInTab":

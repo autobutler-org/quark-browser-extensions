@@ -14,6 +14,9 @@ const keyedAccountsName = "keyedAccounts";
 // User-configured equivalent-domain groups (#36). Kept here rather than in storage.local because a content script
 // that wrote ["bank.example", "evil.example"] into storage.local would let evil.example fill bank.example's login.
 const equivalentDomainsName = "equivalentDomains";
+// Per-account 65-byte vault head pins (#242). Kept here rather than in storage.local so neither a revoked session
+// nor a compromised content script can wipe rollback memory.
+const vaultHeadsName = "vaultHeads";
 
 const opened = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
@@ -80,4 +83,18 @@ export const saveEquivalentDomains = async (groups: readonly (readonly string[])
       equivalentDomainsName,
     ),
   );
+};
+
+export const loadVaultHeads = async (): Promise<Readonly<Record<string, unknown>> | "corrupt" | null> => {
+  const found: unknown = await inStore("readonly", (store) => store.get(vaultHeadsName));
+  if (found === undefined) {
+    return null;
+  }
+  return typeof found === "object" && found !== null && !Array.isArray(found)
+    ? (found as Readonly<Record<string, unknown>>)
+    : "corrupt";
+};
+
+export const saveVaultHeads = async (heads: Readonly<Record<string, string>>): Promise<void> => {
+  await inStore("readwrite", (store) => store.put({ ...heads }, vaultHeadsName));
 };

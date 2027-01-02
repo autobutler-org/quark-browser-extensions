@@ -40,7 +40,7 @@ const startWorker = async (): Promise<void> => {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string, init?: RequestInit) => {
-      const path = new URL(input).pathname.replace(/^\/api\/v0/, "");
+      const path = new URL(input).pathname.replace(/^\/api\/v1/, "");
       const method = init?.method ?? "GET";
       const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       calls.push({ method, path, body });
@@ -79,9 +79,12 @@ describe("resolving a captured login in the worker", () => {
       username: "alice",
     });
     expect(await resolveFromPage(url, "save")).toEqual({ ok: true, value: null });
-    const [sent] = requests("POST", "/vault/items").map(({ body }) => body);
+    const [sent] = requests("POST", "/vault/commit").map(({ body }) => body as { put: { id: number; ciphertext: string; nonce: string; formatVersion: number }[] });
     expect(JSON.stringify(sent)).not.toContain(submitted);
-    expect(opened(sent)).toEqual({ kind: "entry", name: "accounts.example", url: "https://accounts.example", username: "alice", password: submitted });
+    expect(sent?.put).toHaveLength(1);
+    expect(sent?.put[0]?.id).toBeGreaterThanOrEqual(1);
+    expect(sent?.put[0]?.id).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
+    expect(opened(sent?.put[0])).toEqual({ kind: "entry", name: "accounts.example", url: "https://accounts.example", username: "alice", password: submitted });
     expect(await fake.send({ type: "pendingOffer", tabId }, popup)).toBeNull();
   });
 
@@ -107,9 +110,11 @@ describe("resolving a captured login in the worker", () => {
       entryId: 4,
     });
     expect(await resolveFromPage("https://accounts.example/login", "update")).toEqual({ ok: true, value: null });
-    const [sent] = requests("PUT", "/vault/items/4").map(({ body }) => body);
+    const [sent] = requests("POST", "/vault/commit").map(({ body }) => body as { put: { id: number; ciphertext: string; nonce: string; formatVersion: number }[] });
     expect(JSON.stringify(sent)).not.toContain(submitted);
-    expect(opened(sent)).toEqual({
+    expect(sent?.put).toHaveLength(1);
+    expect(sent?.put[0]?.id).toBe(4);
+    expect(opened(sent?.put[0])).toEqual({
       kind: "entry",
       name: "Example account",
       url: "https://accounts.example/login",
@@ -133,8 +138,9 @@ describe("resolving a captured login in the worker", () => {
 
     expect(await captured("https://accounts.example/login", "alice", submitted)).toMatchObject({ kind: "update", entryId: 5 });
     expect(await resolveFromPage("https://accounts.example/login", "update")).toEqual({ ok: true, value: null });
-    const [sent] = requests("PUT", "/vault/items/5").map(({ body }) => body);
-    expect(opened(sent)).toEqual({
+    const [sent] = requests("POST", "/vault/commit").map(({ body }) => body as { put: { id: number; ciphertext: string; nonce: string; formatVersion: number }[] });
+    expect(sent?.put[0]?.id).toBe(5);
+    expect(opened(sent?.put[0])).toEqual({
       kind: "entry",
       name: "Example",
       url: "https://accounts.example/login",

@@ -36,7 +36,7 @@ const quark = () => {
   const vault = vaultRoutes(entries);
   const fetchFn = (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
-    const path = url.pathname.replace(/^\/api\/v0/, "");
+    const path = url.pathname.replace(/^\/api\/v1/, "");
     const method = init?.method ?? "GET";
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     server.calls.push({ method, path, body });
@@ -293,6 +293,7 @@ describe("locking and unlocking", () => {
 
   it("forgets the vault key when the vault is deleted from the app", async () => {
     await start();
+    expect(await fake.send({ type: "entries" }, popup)).toMatchObject({ ok: true });
     vault.state.hasVault = false;
     await fake.send({ type: "captured", username: "new-user", password: "new-pass" }, frame("https://newsite.example/login", 0));
     expect(await fake.send({ type: "resolveSave", action: "save", tabId }, popup)).toEqual({ ok: false, error: { kind: "notInitialized" } });
@@ -303,14 +304,14 @@ describe("locking and unlocking", () => {
     await start();
     expect(await fake.send({ type: "entries" }, popup)).toMatchObject({ ok: true });
     expect(await fake.send({ type: "entries" }, popup)).toMatchObject({ ok: true });
-    expect(calls("GET", "/vault/items")).toHaveLength(1);
+    expect(calls("GET", "/vault/state")).toHaveLength(1);
     expect(await fake.send({ type: "lock" }, popup)).toEqual({
       ok: true,
       value: { kind: "locked", server: connection.server },
     });
     expect(isOpenHere()).toBe(false);
     expect(await fake.send({ type: "entries" }, popup)).toMatchObject({ ok: false, error: { kind: "locked" } });
-    expect(calls("GET", "/vault/items")).toHaveLength(1);
+    expect(calls("GET", "/vault/state")).toHaveLength(1);
   });
 
   it("drops the connection when the Quark says the session is gone", async () => {
@@ -632,7 +633,7 @@ describe("connecting", () => {
       "fetch",
       vi.fn((input: string, init?: RequestInit) => {
         const url = new URL(input);
-        if (init?.method === "POST" && url.pathname === "/api/v0/auth/login") {
+        if (init?.method === "POST" && url.pathname === "/api/v1/auth/login") {
           const body = JSON.parse(init.body as string) as { totpCode?: string };
           if (!body.totpCode) {
             server.calls.push({ method: "POST", path: "/auth/login", body });

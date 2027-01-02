@@ -7,7 +7,7 @@ import type { SealedItem } from "./vaultCrypto";
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-type Method = "GET" | "POST" | "PUT";
+type Method = "GET" | "POST";
 
 type Request = Readonly<{
   method: Method;
@@ -15,7 +15,7 @@ type Request = Readonly<{
   body?: unknown;
 }>;
 
-type Failure = Readonly<{ status: number; message: string; state: string; code?: string }>;
+type Failure = Readonly<{ status: number; message: string; state: string; code?: string; counter?: unknown }>;
 
 const readJson = async (response: Response): Promise<unknown> => {
   const text = await response.text();
@@ -75,7 +75,7 @@ const send =
       headers["Content-Type"] = "application/json";
     }
     try {
-      const url = `${server}/api/v0${request.path}`;
+      const url = `${server}/api/v1${request.path}`;
       const response = await fetchFn(url, {
         method: request.method,
         headers,
@@ -96,6 +96,7 @@ const send =
             message: stringField(payload, "error"),
             state: stringField(payload, "status"),
             code: stringField(payload, "code"),
+            counter: field(payload, "counter"),
           });
     } catch (cause) {
       return err({ kind: "network", message: cause instanceof Error ? cause.message : String(cause) });
@@ -114,6 +115,25 @@ const mapResult = <T>(result: Result<unknown, Failure | ApiError>, decode: (payl
 export type WrappedKey = Readonly<{ wrapped: Uint8Array; salt: Uint8Array; cost: KdfCost }>;
 
 export type StoredItem = SealedItem & Readonly<{ id: number; updatedAt: string }>;
+
+export type VaultStateSnapshot = Readonly<{
+  counter: number;
+  manifest: Uint8Array | "invalid" | null;
+  items: readonly StoredItem[];
+}>;
+
+export type CommitPutItem = SealedItem & Readonly<{ id: number }>;
+
+export type VaultCommitRequest = Readonly<{
+  expectedCounter: number;
+  manifest: string;
+  put?: readonly CommitPutItem[];
+  delete?: readonly number[];
+}>;
+
+export type VaultCommitOutcome =
+  | Readonly<{ committed: true; counter: number }>
+  | Readonly<{ committed: false; currentCounter: number }>;
 
 // The Argon2id cost a wrap may ask for, the bounds the Quark's vaultutil.ValidateKey enforces (autobutler-org/quark#3648).
 // The floor is the app's KdfParams.standard: a tampered Quark that lowered it would have the password guessed
@@ -151,7 +171,29 @@ const asStoredItem = (value: unknown): StoredItem => ({
   updatedAt: stringField(value, "updatedAt"),
 });
 
-const itemPath = (id: number): string => `/vault/items/${encodeURIComponent(String(id))}`;
+const asVaultState = (payload: unknown): VaultStateSnapshot | null => {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return null;
+  }
+  const rawCounter = field(payload, "counter");
+  const counter =
+    typeof rawCounter === "number" && Number.isSafeInteger(rawCounter) && rawCounter >= 0 ? rawCounter : -1;
+  const rawManifest = field(payload, "manifest");
+  const rawItems = field(payload, "items");
+  const itemsValid = rawItems === null || rawItems === undefined || Array.isArray(rawItems);
+  const manifest: Uint8Array | "invalid" | null = !itemsValid
+    ? "invalid"
+    : rawManifest === null
+      ? null
+      : typeof rawManifest === "string" && rawManifest.length > 0
+        ? (fromBase64(rawManifest) ?? "invalid")
+        : "invalid";
+  return {
+    counter,
+    manifest,
+    items: Array.isArray(rawItems) ? rawItems.map(asStoredItem) : [],
+  };
+};
 
 export type ThemeSettings = Readonly<{ themeColor: string }>;
 
@@ -263,7 +305,7 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const url = `${server}/api/v0/auth/status`;
+        const url = `${server}/api/v1/auth/status`;
         const response = await fetchFn(url, {
           method: "GET",
           headers: { Accept: "application/json" },
@@ -325,24 +367,33 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
       return "key" in read ? ok(read.key) : err({ kind: "server", status: 200, message: read.problem });
     },
 
-    listItems: async (connection: Connection): Promise<Result<readonly StoredItem[]>> =>
-      mapResult(await authed(connection, { method: "GET", path: "/vault/items" }), (payload) =>
-        Array.isArray(payload) ? payload.map(asStoredItem) : [],
-      ),
-
-    getItem: async (connection: Connection, id: number): Promise<Result<StoredItem>> =>
-      mapResult(await authed(connection, { method: "GET", path: itemPath(id) }), asStoredItem),
-
-    createItem: async (connection: Connection, item: SealedItem): Promise<Result<number>> => {
-      const result = await authed(connection, { method: "POST", path: "/vault/items", body: item });
-      // 409: the account has no vault to add to, as when it was deleted from the app since this one was unlocked.
-      return !result.ok && isFailure(result.error) && result.error.status === 409
-        ? err({ kind: "notInitialized" })
-        : mapResult(result, (payload) => Number(field(payload, "id")));
+    // Atomic vault snapshot (autobutler-org/quark#5355): compare-and-swap counter, authenticated manifest, and items.
+    vaultState: async (connection: Connection): Promise<Result<VaultStateSnapshot>> => {
+      const result = await authed(connection, { method: "GET", path: "/vault/state" });
+      if (!result.ok) {
+        return isFailure(result.error) && result.error.status === 404 ? err({ kind: "notInitialized" }) : err(normalizeError(result.error));
+      }
+      const snapshot = asVaultState(result.value);
+      return snapshot === null ? err({ kind: "server", status: 200, message: "unreadable vault state" }) : ok(snapshot);
     },
 
-    updateItem: async (connection: Connection, id: number, item: SealedItem): Promise<Result<null>> =>
-      mapResult(await authed(connection, { method: "PUT", path: itemPath(id), body: item }), () => null),
+    // Atomic vault commit (autobutler-org/quark#5355): applies puts/deletes and advances the manifest counter under CAS.
+    commitVault: async (connection: Connection, commit: VaultCommitRequest): Promise<Result<VaultCommitOutcome>> => {
+      const result = await authed(connection, { method: "POST", path: "/vault/commit", body: commit });
+      if (!result.ok) {
+        if (isFailure(result.error) && result.error.status === 409) {
+          const currentCounter = result.error.counter;
+          return typeof currentCounter === "number" && Number.isSafeInteger(currentCounter) && currentCounter >= 0
+            ? ok({ committed: false, currentCounter })
+            : err({ kind: "notInitialized" });
+        }
+        return err(normalizeError(result.error));
+      }
+      const committedCounter = field(result.value, "counter");
+      return typeof committedCounter === "number" && Number.isSafeInteger(committedCounter) && committedCounter >= 1
+        ? ok({ committed: true, counter: committedCounter })
+        : err({ kind: "server", status: 200, message: "invalid commit counter" });
+    },
 
     publicSettings: async (server: string): Promise<Result<ThemeSettings>> => {
       const result = await request(server, null, { method: "GET", path: "/settings/public" });

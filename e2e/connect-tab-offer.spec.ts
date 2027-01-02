@@ -54,7 +54,7 @@ test("prefills the active tab's Quark address (http with port) without auto-subm
 
   // Only the unauthenticated status probe ran against the API: no credentials, no login submission.
   const apiCalls = (await quark.wire()).filter((request) => request.path.startsWith("/api/"));
-  expect(apiCalls).toEqual([{ method: "GET", path: "/api/v0/auth/status", body: null }]);
+  expect(apiCalls).toEqual([{ method: "GET", path: "/api/v1/auth/status", body: null }]);
 
   await popup.fill("#username", quark.seed.owner.username);
   await popup.fill("#password", quark.seed.owner.password);

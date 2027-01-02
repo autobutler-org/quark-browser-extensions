@@ -142,6 +142,21 @@
   "errorServer": {
     "message": "Your Quark couldn't finish that. Try again."
   },
+  "errorVaultAutofillPaused": {
+    "message": "Autofill is paused until you review your vault in Quark Vault."
+  },
+  "errorVaultWritesPaused": {
+    "message": "Saving changes is paused until you review your vault."
+  },
+  "errorVaultConflict": {
+    "message": "This entry changed on another device. Refresh your vault and try again."
+  },
+  "errorVaultPinStorageFailed": {
+    "message": "Browser storage couldn't save your vault's check. Check your browser storage settings and try again."
+  },
+  "errorVaultIntegrityChanged": {
+    "message": "Your vault changed while you were reviewing it. Check the entries shown now and try again."
+  },
   "stateDisconnected": {
     "message": "Not connected"
   },
@@ -934,5 +949,120 @@
   },
   "popupEditAddress": {
     "message": "Edit address"
+  },
+  "popupRefresh": {
+    "message": "Refresh"
+  },
+  "popupKeepVersion": {
+    "message": "Keep this version"
+  },
+  "popupUseVault": {
+    "message": "Use this vault"
+  },
+  "popupIntegrityRollbackHeadline": {
+    "message": "Your vault looks older than it was"
+  },
+  "popupIntegrityRollbackStripped": {
+    "message": "Your Quark sent a vault without its history check, which is older than what this browser last saw. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityRollbackDated": {
+    "message": "The entries shown here are from $DATE$. If your Quark was restored from a backup, that explains it. Autofill and saving changes are paused; you can still view and copy entries.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupIntegrityRollbackDetail": {
+    "message": "If your Quark was restored from a backup, that explains it. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityTamperedHeadline": {
+    "message": "Some entries in your vault don't match what was saved"
+  },
+  "popupIntegrityMissingOne": {
+    "message": "1 saved entry is missing"
+  },
+  "popupIntegrityMissingMany": {
+    "message": "$COUNT$ saved entries are missing",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupIntegrityChangedOne": {
+    "message": "1 looks different from what was saved"
+  },
+  "popupIntegrityChangedMany": {
+    "message": "$COUNT$ look different from what was saved",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupIntegrityCountsDetail": {
+    "message": "$SUMMARY$. Autofill and saving changes are paused; you can still view and copy entries.",
+    "placeholders": {
+      "summary": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupIntegrityBadManifestDetail": {
+    "message": "Your Quark sent vault data that didn't pass its check. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityTamperedDetail": {
+    "message": "Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityRowMismatch": {
+    "message": "Doesn't match what was saved"
+  },
+  "popupIntegrityForkHeadline": {
+    "message": "Your vault doesn't match what this device last saved"
+  },
+  "popupIntegrityForkDetail": {
+    "message": "Your Quark sent a different set of entries for the same version this browser last checked. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityReplacedHeadline": {
+    "message": "Your vault was replaced with a different one"
+  },
+  "popupIntegrityReplacedDetail": {
+    "message": "If you started your vault over on another device, that explains it. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityPinCorruptHeadline": {
+    "message": "This device's saved vault check couldn't be verified"
+  },
+  "popupIntegrityPinCorruptDetail": {
+    "message": "The vault check saved in this browser was damaged, so it couldn't confirm whether your vault changed. Autofill and saving changes are paused; you can still view and copy entries."
+  },
+  "popupIntegrityPinStorageHeadline": {
+    "message": "This device couldn't access your vault's saved check"
+  },
+  "popupIntegrityPinStorageDetail": {
+    "message": "Browser storage couldn't read or save your vault check. Autofill and saving changes are paused until storage is available again; you can still view and copy entries."
+  },
+  "popupIntegrityConfirmKeepRestore": {
+    "message": "Keep this version? Only continue if you restored your vault yourself. This browser will treat the entries shown now as current and resume autofill and saving."
+  },
+  "popupIntegrityConfirmKeepCurrent": {
+    "message": "Keep this version? Only continue if the entries shown look right. This browser will save a new check for these entries and resume autofill and saving."
+  },
+  "popupIntegrityConfirmUseVault": {
+    "message": "Use this vault? Only continue if you started your vault over on another device. This browser will trust this vault and resume autofill and saving."
+  },
+  "popupUnopenableOne": {
+    "message": "1 item couldn't be opened"
+  },
+  "popupUnopenableMany": {
+    "message": "$COUNT$ items couldn't be opened",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupUnopenableDetail": {
+    "message": "Your other entries are still available to view and copy."
   }
 }

@@ -12,7 +12,7 @@ these.
 user's own self-hosted Quark server (https://github.com/autobutler-org/quark).
 It talks only to the Quark server the user connects it to (plus, when the popup
 is opened while not signed in on an http or https tab, one unauthenticated
-`GET <origin>/api/v0/auth/status` check on that tab's origin to see whether to
+`GET <origin>/api/v1/auth/status` check on that tab's origin to see whether to
 offer its address). It has no
 analytics or telemetry and loads no remote code.
 

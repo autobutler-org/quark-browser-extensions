@@ -439,3 +439,17 @@ body {
 .generated-value .mono {
   overflow-wrap: anywhere;
 }
+
+.integrity {
+  margin: 4px 16px 8px;
+}
+
+.integrity .name {
+  white-space: normal;
+}
+
+.banner.unopenable {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}

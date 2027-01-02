@@ -1,5 +1,5 @@
 import { createApi, toApiError, type FetchFn } from "../src/shared/api";
-import { createUpgradeLedger } from "../src/shared/authKey";
+import { createUpgradeLedger, toBase64 } from "../src/shared/authKey";
 import { errorText, extensionTooOld, legacyAgain, legacyInsecure, legacyUpgradeNeeded, quarkTooOld } from "../src/shared/errors";
 import { fakeChrome } from "./fakeChrome";
 
@@ -59,12 +59,12 @@ function memoryLedger() {
 const bodyOf = (call: Call | undefined) => JSON.parse(call?.init?.body as string) as unknown;
 
 describe("login", () => {
-  it("signs in with the auth key alone and sends no credentials cookie", async () => {
+  it("signs in with the auth key alone over /api/v1 and sends no credentials cookie", async () => {
     const { api, calls } = quark(() => [200, { token: "abc" }]);
     expect(await api.login("https://quark.local", "Brandon Apol", "pw")).toEqual({ ok: true, value: { token: "abc", salt, vaultWrapKey: wrapKey } });
     expect(calls.map((c) => [c.init?.method, c.url])).toEqual([
-      ["GET", "https://quark.local/api/v0/auth/salt?username=Brandon+Apol"],
-      ["POST", "https://quark.local/api/v0/auth/login"],
+      ["GET", "https://quark.local/api/v1/auth/salt?username=Brandon+Apol"],
+      ["POST", "https://quark.local/api/v1/auth/login"],
     ]);
     expect(calls.every((c) => c.init?.credentials === "omit")).toBe(true);
     expect(bodyOf(calls[1])).toEqual({ username: "Brandon Apol", authKey: `key(pw,${salt.join(".")})` });
@@ -298,7 +298,7 @@ describe("the vault routes", () => {
       salt: Array.from(salt),
       cost: { opsLimit: 3, memLimit: 67108864 },
     });
-    expect(calls.map((call) => [call.init?.method, call.url])).toEqual([["GET", "https://quark.local/api/v0/vault/key"]]);
+    expect(calls.map((call) => [call.init?.method, call.url])).toEqual([["GET", "https://quark.local/api/v1/vault/key"]]);
   });
 
   it("knows an account with no vault from a missing key, and refuses a key it can't read", async () => {
@@ -321,35 +321,99 @@ describe("the vault routes", () => {
     expect(await at(10, 1 << 30)).toMatchObject({ ok: true, value: { cost: { opsLimit: 10, memLimit: 1 << 30 } } });
   });
 
-  it("sends only the sealed item, and knows a vault deleted since it was opened", async () => {
-    const sealed = { ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", formatVersion: 1 };
-    const { api, calls } = respond(201, { id: 12, ...sealed });
-    expect(await api.createItem(connection, sealed)).toEqual({ ok: true, value: 12 });
-    expect(bodyOf(calls[0])).toEqual(sealed);
-    expect(await respond(409, { error: "no vault" }).api.createItem(connection, sealed)).toEqual({ ok: false, error: { kind: "notInitialized" } });
-    const update = respond(200, sealed);
-    expect(await update.api.updateItem(connection, 12, sealed)).toEqual({ ok: true, value: null });
-    expect([update.calls[0]?.init?.method, update.calls[0]?.url, bodyOf(update.calls[0])]).toEqual([
-      "PUT",
-      "https://quark.local/api/v0/vault/items/12",
-      sealed,
+  it("reads /api/v1/vault/state snapshots, mapping 404 to notInitialized and marking bad manifests", async () => {
+    const manifestBytes = Uint8Array.of(1, 2, 3, 4);
+    const state = respond(200, {
+      counter: 5,
+      manifest: toBase64(manifestBytes),
+      items: [{ id: 12, ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", formatVersion: 1, createdAt: "c", updatedAt: "u" }],
+    });
+    expect(await state.api.vaultState(connection)).toEqual({
+      ok: true,
+      value: {
+        counter: 5,
+        manifest: manifestBytes,
+        items: [{ id: 12, ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", formatVersion: 1, updatedAt: "u" }],
+      },
+    });
+    expect(state.calls.map((c) => [c.init?.method, c.url])).toEqual([["GET", "https://quark.local/api/v1/vault/state"]]);
+
+    expect(await respond(200, { counter: 0, manifest: null, items: [] }).api.vaultState(connection)).toEqual({
+      ok: true,
+      value: { counter: 0, manifest: null, items: [] },
+    });
+    expect(await respond(200, { counter: 1, manifest: "%%%bad%%%", items: [] }).api.vaultState(connection)).toEqual({
+      ok: true,
+      value: { counter: 1, manifest: "invalid", items: [] },
+    });
+    expect(await respond(200, { counter: 1, manifest: "", items: "not-array" }).api.vaultState(connection)).toEqual({
+      ok: true,
+      value: { counter: 1, manifest: "invalid", items: [] },
+    });
+    expect(await respond(404, { error: "this account has no vault yet" }).api.vaultState(connection)).toEqual({
+      ok: false,
+      error: { kind: "notInitialized" },
+    });
+    expect(await respond(200, null).api.vaultState(connection)).toMatchObject({
+      ok: false,
+      error: { kind: "server" },
+    });
+  });
+
+  it("commits via POST /api/v1/vault/commit, distinguishing CAS 409 conflicts from missing vaults and 426", async () => {
+    const sealed = { id: 123456, ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", formatVersion: 1 };
+    const commitReq = { expectedCounter: 2, manifest: "bWFuaWZlc3Q=", put: [sealed], delete: [99] };
+
+    const committed = respond(200, { counter: 3 });
+    expect(await committed.api.commitVault(connection, commitReq)).toEqual({
+      ok: true,
+      value: { committed: true, counter: 3 },
+    });
+    expect([committed.calls[0]?.init?.method, committed.calls[0]?.url, bodyOf(committed.calls[0])]).toEqual([
+      "POST",
+      "https://quark.local/api/v1/vault/commit",
+      commitReq,
     ]);
+
+    const conflict = respond(409, { error: "vault changed on another device", counter: 4 });
+    expect(await conflict.api.commitVault(connection, commitReq)).toEqual({
+      ok: true,
+      value: { committed: false, currentCounter: 4 },
+    });
+
+    const deletedVault = respond(409, { error: "this account has no vault yet" });
+    expect(await deletedVault.api.commitVault(connection, commitReq)).toEqual({
+      ok: false,
+      error: { kind: "notInitialized" },
+    });
+
+    const upgradeRequired = respond(426, { error: "update Quark or the browser extension to save changes to this vault" });
+    expect(await upgradeRequired.api.commitVault(connection, commitReq)).toEqual({
+      ok: false,
+      error: { kind: "refused", reason: extensionTooOld() },
+    });
+
+    const badReply = respond(200, { counter: 0 });
+    expect(await badReply.api.commitVault(connection, commitReq)).toMatchObject({
+      ok: false,
+      error: { kind: "server" },
+    });
   });
 });
 
 describe("the request path (#144)", () => {
   it("refuses to follow a redirect on any request", async () => {
-    const { api, calls } = respond(200, {});
+    const { api, calls } = respond(200, { counter: 1 });
     await api.vaultKey(connection);
-    await api.listItems(connection);
-    await api.createItem(connection, { ciphertext: "", nonce: "", formatVersion: 1 });
+    await api.vaultState(connection);
+    await api.commitVault(connection, { expectedCounter: 0, manifest: "bQ==" });
     expect(calls.map((call) => call.init?.redirect)).toEqual(["error", "error", "error"]);
   });
 
   it("refuses an answer from another origin", async () => {
     const fetchFn: FetchFn = () => {
       const response = new Response(JSON.stringify({ token: "abc" }), { status: 200 });
-      Object.defineProperty(response, "url", { value: "https://elsewhere.example/api/v0/vault/key" });
+      Object.defineProperty(response, "url", { value: "https://elsewhere.example/api/v1/vault/key" });
       return Promise.resolve(response);
     };
     const result = await createApi(fetchFn, memoryLedger()).vaultKey(connection);
@@ -359,18 +423,22 @@ describe("the request path (#144)", () => {
 
 describe("authenticated requests", () => {
   it("sends the bearer token", async () => {
-    const { api, calls } = respond(200, []);
-    await api.listItems(connection);
+    const { api, calls } = respond(200, { counter: 0, manifest: null, items: [] });
+    await api.vaultState(connection);
     expect((calls[0]?.init?.headers as Record<string, string>)["Authorization"]).toBe("Bearer t0k3n");
   });
 
   it.each([
-    [404, { kind: "notFound" }],
     [429, { kind: "rateLimited" }],
     [500, { kind: "server", status: 500, message: "boom" }],
   ])("maps %i", async (status, expected) => {
     const { api } = respond(status, { error: "boom" });
-    expect(await api.getItem(connection, 7)).toEqual({ ok: false, error: expected });
+    expect(await api.vaultState(connection)).toEqual({ ok: false, error: expected });
+  });
+
+  it("maps 404 on logout to notFound", async () => {
+    const { api } = respond(404, { error: "boom" });
+    expect(await api.logout(connection)).toEqual({ ok: false, error: { kind: "notFound" } });
   });
 
   it("maps 426 to a clear 'extension too old' message", () => {
@@ -385,14 +453,17 @@ describe("authenticated requests", () => {
 });
 
 describe("decoding", () => {
-  it("reads items and tolerates missing fields", async () => {
-    const { api } = respond(200, [{ id: 3, ciphertext: "Yw==", nonce: "bg==", formatVersion: 1, createdAt: "c", updatedAt: "u" }, { id: 4 }]);
-    const result = await api.listItems(connection);
-    expect(result.ok && result.value).toEqual([
+  it("reads items from /vault/state and tolerates missing fields", async () => {
+    const { api } = respond(200, {
+      counter: 0,
+      manifest: null,
+      items: [{ id: 3, ciphertext: "Yw==", nonce: "bg==", formatVersion: 1, createdAt: "c", updatedAt: "u" }, { id: 4 }],
+    });
+    const result = await api.vaultState(connection);
+    expect(result.ok && result.value.items).toEqual([
       { id: 3, ciphertext: "Yw==", nonce: "bg==", formatVersion: 1, updatedAt: "u" },
       { id: 4, ciphertext: "", nonce: "", formatVersion: NaN, updatedAt: "" },
     ]);
-    expect(await respond(200, { not: "a list" }).api.listItems(connection)).toEqual({ ok: true, value: [] });
   });
 });
 
@@ -402,7 +473,7 @@ describe("isQuark (#236)", () => {
       const { api, calls } = respond(200, { setup });
       expect(await api.isQuark("http://192.168.1.20:8080/login")).toBe(true);
       expect(calls).toHaveLength(1);
-      expect(calls[0]?.url).toBe("http://192.168.1.20:8080/api/v0/auth/status");
+      expect(calls[0]?.url).toBe("http://192.168.1.20:8080/api/v1/auth/status");
       expect(calls[0]?.init).toMatchObject({
         method: "GET",
         headers: { Accept: "application/json" },
@@ -445,7 +516,7 @@ describe("isQuark (#236)", () => {
   it("rejects redirects and cross-origin answers", async () => {
     const fetchFn: FetchFn = () => {
       const response = new Response(JSON.stringify({ setup: true }), { status: 200 });
-      Object.defineProperty(response, "url", { value: "https://other.example/api/v0/auth/status" });
+      Object.defineProperty(response, "url", { value: "https://other.example/api/v1/auth/status" });
       return Promise.resolve(response);
     };
     expect(await createApi(fetchFn, memoryLedger()).isQuark("https://quark.local")).toBe(false);

@@ -3,7 +3,7 @@ import { badges, clickInlineButton, expect, frameOf, openLoginPage, send, signIn
 
 const logins = (wire: Logged[]) =>
   wire
-    .filter((request) => request.method === "POST" && request.path === "/api/v0/auth/login")
+    .filter((request) => request.method === "POST" && request.path === "/api/v1/auth/login")
     .map((request) => request.body as Record<string, unknown>);
 
 test("signs in with the auth key, unlocks the vault and lists the site's match", async ({ popup, quark, site }) => {

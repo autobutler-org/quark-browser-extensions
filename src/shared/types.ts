@@ -35,6 +35,36 @@ export type Credentials = Readonly<{
 export type Connection = Readonly<{
   server: string;
   token: string;
+  // Opaque acct_<sha256(normalizedHost + "\0" + username)> key for per-account vault head pins.
+  account?: string;
+}>;
+
+export type VaultIntegrityProblemKind =
+  | "rollback"
+  | "tampered"
+  | "fork"
+  | "replaced"
+  | "pinCorrupt"
+  | "pinStorageError";
+
+export type VaultIntegritySummary = Readonly<{
+  kind: VaultIntegrityProblemKind;
+  manifestStripped: boolean;
+  badManifest: boolean;
+  missingCount: number;
+  alteredItemIds: readonly number[];
+  unexpectedItemIds: readonly number[];
+  servedCounter: number;
+  pinnedCounter: number | null;
+  servedWrittenAtMillis: number | null;
+  pinnedWrittenAtMillis: number | null;
+  // Identifies the exact alert shown in the popup so confirmation never accepts a newer swap unseen.
+  token: string;
+}>;
+
+export type VaultHealth = Readonly<{
+  alert: VaultIntegritySummary | null;
+  unopenableCount: number;
 }>;
 
 export const idleMinuteChoices = [5, 15, 30] as const;
