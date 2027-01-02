@@ -15,7 +15,7 @@ type Request = Readonly<{
   body?: unknown;
 }>;
 
-type Failure = Readonly<{ status: number; message: string; state: string }>;
+type Failure = Readonly<{ status: number; message: string; state: string; code?: string }>;
 
 const readJson = async (response: Response): Promise<unknown> => {
   const text = await response.text();
@@ -91,7 +91,12 @@ const send =
       const payload = await readJson(response);
       return response.ok
         ? ok(payload)
-        : err({ status: response.status, message: stringField(payload, "error"), state: stringField(payload, "status") });
+        : err({
+            status: response.status,
+            message: stringField(payload, "error"),
+            state: stringField(payload, "status"),
+            code: stringField(payload, "code"),
+          });
     } catch (cause) {
       return err({ kind: "network", message: cause instanceof Error ? cause.message : String(cause) });
     }
@@ -178,12 +183,24 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
     return next;
   };
 
-  const signIn = async (server: string, username: string, password: string, salt: AuthSalt): Promise<Result<SignedIn>> => {
+  const signIn = async (
+    server: string,
+    username: string,
+    password: string,
+    salt: AuthSalt,
+    totpCode?: string,
+  ): Promise<Result<SignedIn>> => {
     const { authKey, vaultWrapKey } = await derive(password, salt.salt);
+    const code = totpCode?.trim() ?? "";
     const result = await request(server, null, {
       method: "POST",
       path: "/auth/login",
-      body: salt.legacy ? { username, password, authKey } : { username, authKey },
+      body: {
+        username,
+        ...(salt.legacy ? { password } : {}),
+        authKey,
+        ...(code === "" ? {} : { totpCode: code }),
+      },
     });
     if (result.ok) {
       const token = stringField(result.value, "token");
@@ -194,6 +211,12 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
       return ok({ token, salt: salt.salt, vaultWrapKey });
     }
     if (isFailure(result.error) && result.error.status === 401) {
+      if (result.error.code === "totp_required") {
+        return err({ kind: "totpRequired" });
+      }
+      if (result.error.code === "invalid_totp_code") {
+        return err({ kind: "invalidTotpCode" });
+      }
       return err({ kind: "badCredentials" });
     }
     if (isFailure(result.error) && result.error.status === 403) {
@@ -202,14 +225,20 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
     return err(normalizeError(result.error));
   };
 
-  const upgrade = async (server: string, username: string, password: string, salt: AuthSalt): Promise<Result<SignedIn>> => {
+  const upgrade = async (
+    server: string,
+    username: string,
+    password: string,
+    salt: AuthSalt,
+    totpCode?: string,
+  ): Promise<Result<SignedIn>> => {
     if (await ledger.hasKey(server, username)) {
       return err({ kind: "refused", reason: legacyAgain(server) });
     }
     if (!(await ledger.takeConsent(server, username))) {
       return err({ kind: "refused", reason: legacyUpgradeNeeded(server), legacyUpgrade: { server, username } });
     }
-    return signIn(server, username, password, salt);
+    return signIn(server, username, password, salt, totpCode);
   };
 
   return {
@@ -220,7 +249,7 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
     // legacy, so that password goes out only over https or loopback, only on
     // the user's consent from the connect form, and never for an account this
     // extension has seen sign in with a key (docs/legacy-upgrade.md).
-    login: async (server: string, username: string, password: string): Promise<Result<SignedIn>> => {
+    login: async (server: string, username: string, password: string, totpCode?: string): Promise<Result<SignedIn>> => {
       const saltReply = await request(server, null, {
         method: "GET",
         path: `/auth/salt?${new URLSearchParams({ username })}`,
@@ -233,12 +262,12 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
         return err({ kind: "refused", reason: quarkTooOld() });
       }
       if (!salt.legacy) {
-        return signIn(server, username, password, salt);
+        return signIn(server, username, password, salt, totpCode);
       }
       if (serverTransport(server) === "insecure") {
         return err({ kind: "refused", reason: legacyInsecure(server) });
       }
-      return oneUpgrade(() => upgrade(server, username, password, salt));
+      return oneUpgrade(() => upgrade(server, username, password, salt, totpCode));
     },
 
     logout: async (connection: Connection): Promise<Result<null>> =>

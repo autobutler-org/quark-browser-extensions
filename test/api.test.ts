@@ -215,6 +215,60 @@ describe("login", () => {
     expect(await api.login("https://quark.local", "b", "x")).toEqual({ ok: false, error: { kind: "badCredentials" } });
   });
 
+  describe("two-factor sign-in (#235)", () => {
+    it("maps a 401 with code totp_required to totpRequired without recording a key", async () => {
+      const { api, calls, ledger } = quark(() => [
+        401,
+        { error: "authenticator code required", code: "totp_required", totpRequired: true },
+      ]);
+      expect(await api.login("https://quark.local", "alice", "pw")).toEqual({
+        ok: false,
+        error: { kind: "totpRequired" },
+      });
+      expect(bodyOf(calls[1])).toEqual({ username: "alice", authKey: `key(pw,${salt.join(".")})` });
+      expect(await ledger.hasKey("https://quark.local", "alice")).toBe(false);
+    });
+
+    it("sends totpCode in the login body when given and records the key once signed in", async () => {
+      const { api, calls, ledger } = quark((sent) =>
+        sent.totpCode === "654321"
+          ? [200, { token: "2fa-token" }]
+          : [401, { error: "invalid authenticator code", code: "invalid_totp_code" }],
+      );
+      expect(await api.login("https://quark.local", "alice", "pw", " 654321 ")).toEqual({
+        ok: true,
+        value: { token: "2fa-token", salt, vaultWrapKey: wrapKey },
+      });
+      expect(bodyOf(calls[1])).toEqual({
+        username: "alice",
+        authKey: `key(pw,${salt.join(".")})`,
+        totpCode: "654321",
+      });
+      expect(await ledger.hasKey("https://quark.local", "alice")).toBe(true);
+    });
+
+    it("maps a 401 with code invalid_totp_code to invalidTotpCode", async () => {
+      const { api, ledger } = quark(() => [401, { error: "invalid authenticator code", code: "invalid_totp_code" }]);
+      expect(await api.login("https://quark.local", "alice", "pw", "000000")).toEqual({
+        ok: false,
+        error: { kind: "invalidTotpCode" },
+      });
+      expect(await ledger.hasKey("https://quark.local", "alice")).toBe(false);
+    });
+
+    it("maps a 429 during either login step to rateLimited", async () => {
+      const { api } = quark(() => [429, { error: "too many failed attempts" }]);
+      expect(await api.login("https://quark.local", "alice", "pw")).toEqual({
+        ok: false,
+        error: { kind: "rateLimited" },
+      });
+      expect(await api.login("https://quark.local", "alice", "pw", "123456")).toEqual({
+        ok: false,
+        error: { kind: "rateLimited" },
+      });
+    });
+  });
+
   it.each([
     ["pending", "your account request is waiting for approval"],
     ["disabled", "this account has been disabled"],

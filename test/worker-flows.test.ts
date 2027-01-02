@@ -609,6 +609,77 @@ describe("connecting", () => {
       await fake.send({ type: "connect", server: "   ", username: "a", password: "b", persist: false, allowInsecure: false }, popup),
     ).toEqual({ ok: false, error: { kind: "network", message: "invalid address" } });
   });
+
+  it("challenges a two-factor account, then signs in with totpCode and unlocks without storing either secret (#235)", async () => {
+    await start({ signedIn: false });
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string, init?: RequestInit) => {
+        const url = new URL(input);
+        if (init?.method === "POST" && url.pathname === "/api/v0/auth/login") {
+          const body = JSON.parse(init.body as string) as { totpCode?: string };
+          if (!body.totpCode) {
+            server.calls.push({ method: "POST", path: "/auth/login", body });
+            return Promise.resolve(
+              json(401, { error: "authenticator code required", code: "totp_required", totpRequired: true }),
+            );
+          }
+          if (body.totpCode !== "654321") {
+            server.calls.push({ method: "POST", path: "/auth/login", body });
+            return Promise.resolve(json(401, { error: "invalid authenticator code", code: "invalid_totp_code" }));
+          }
+        }
+        return realFetch(input, init);
+      }),
+    );
+
+    expect(
+      await fake.send(
+        { type: "connect", server: connection.server, username: "member", password: loginPassword, persist: true, allowInsecure: false },
+        popup,
+      ),
+    ).toEqual({ ok: false, error: { kind: "totpRequired" } });
+    expect(fake.chrome.storage.session.items.has("connection")).toBe(false);
+
+    expect(
+      await fake.send(
+        {
+          type: "connect",
+          server: connection.server,
+          username: "member",
+          password: loginPassword,
+          totpCode: "000000",
+          persist: true,
+          allowInsecure: false,
+        },
+        popup,
+      ),
+    ).toEqual({ ok: false, error: { kind: "invalidTotpCode" } });
+    expect(fake.chrome.storage.session.items.has("connection")).toBe(false);
+
+    expect(
+      await fake.send(
+        {
+          type: "connect",
+          server: connection.server,
+          username: "member",
+          password: loginPassword,
+          totpCode: "654321",
+          persist: true,
+          allowInsecure: false,
+        },
+        popup,
+      ),
+    ).toEqual({ ok: true, value: { kind: "unlocked", server: connection.server, autoLockSeconds: 900 } });
+
+    const stored = JSON.stringify({
+      session: [...fake.chrome.storage.session.items.entries()],
+      local: [...fake.chrome.storage.local.items.entries()],
+    });
+    expect(stored).not.toContain(loginPassword);
+    expect(stored).not.toContain("654321");
+  }, 60_000);
 });
 
 describe("the never-save list", () => {

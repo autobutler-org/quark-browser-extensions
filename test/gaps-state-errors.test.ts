@@ -7,6 +7,8 @@ describe("vault states reported for API failures", () => {
   it.each<[ApiError, VaultState]>([
     [{ kind: "signedOut" }, { kind: "signedOut", server }],
     [{ kind: "badCredentials" }, { kind: "signedOut", server }],
+    [{ kind: "totpRequired" }, { kind: "signedOut", server }],
+    [{ kind: "invalidTotpCode" }, { kind: "signedOut", server }],
     [{ kind: "accountRefused", status: "disabled" }, { kind: "signedOut", server }],
     [{ kind: "notInitialized" }, { kind: "notInitialized", server }],
     [{ kind: "locked" }, { kind: "locked", server }],

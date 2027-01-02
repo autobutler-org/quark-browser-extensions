@@ -370,6 +370,153 @@ describe("a legacy account's one-time upgrade (#76)", () => {
   });
 });
 
+describe("two-factor sign-in (#235)", () => {
+  beforeEach(() => {
+    worker.state = { kind: "disconnected" };
+  });
+
+  const submitCredentials = async (address = "quark.local"): Promise<HTMLElement> => {
+    const app = await openPopup();
+    typeInto(app, "server", address);
+    if (address.startsWith("http://")) {
+      app.querySelector<HTMLInputElement>("#allow-insecure")!.checked = true;
+    }
+    typeInto(app, "username", "alice");
+    typeInto(app, "password", "hunter2");
+    app.querySelector<HTMLInputElement>("#persist")!.checked = true;
+    await submitForm(app);
+    return app;
+  };
+
+  it("shows a labeled, focused numeric one-time-code field on totpRequired, keeping the typed credentials with no bad-password alert", async () => {
+    worker.connect = err({ kind: "totpRequired" });
+    const app = await submitCredentials("http://192.168.1.20:8080");
+
+    expect(alertText(app)).not.toContain("Invalid username or password.");
+    expect(app.querySelector('form > .actions .error-box[role="alert"]')).toBeNull();
+    expect(app.querySelector<HTMLInputElement>("#server")!.value).toBe("http://192.168.1.20:8080");
+    expect(app.querySelector<HTMLInputElement>("#allow-insecure")!.checked).toBe(true);
+    expect(app.querySelector<HTMLInputElement>("#username")!.value).toBe("alice");
+    expect(app.querySelector<HTMLInputElement>("#password")!.value).toBe("hunter2");
+    expect(app.querySelector<HTMLInputElement>("#persist")!.checked).toBe(true);
+
+    const code = app.querySelector<HTMLInputElement>("#totp-code")!;
+    expect(code).not.toBeNull();
+    expect(code.closest<HTMLElement>(".field")?.hidden).toBe(false);
+    expect(code.required).toBe(true);
+    expect(code.getAttribute("autocomplete")).toBe("one-time-code");
+    expect(code.getAttribute("inputmode")).toBe("numeric");
+    expect(app.querySelector('label[for="totp-code"]')?.textContent).toBe("Authenticator code");
+    expect(document.getElementById(code.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Enter the 6-digit code from your authenticator app.",
+    );
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("submits totpCode with the kept credentials, opens the vault, and writes neither secret to storage", async () => {
+    worker.connect = err({ kind: "totpRequired" });
+    const app = await submitCredentials();
+
+    worker.connect = null;
+    typeInto(app, "totp-code", "654321");
+    await submitForm(app);
+
+    expect(asked("connect")).toEqual([
+      { type: "connect", server: "quark.local", username: "alice", password: "hunter2", persist: true, allowInsecure: false },
+      {
+        type: "connect",
+        server: "quark.local",
+        username: "alice",
+        password: "hunter2",
+        totpCode: "654321",
+        persist: true,
+        allowInsecure: false,
+      },
+    ]);
+    expect(app.querySelector("#search")).not.toBeNull();
+    const stored = JSON.stringify({
+      local: [...storage.local.items.entries()],
+      session: [...storage.session.items.entries()],
+    });
+    expect(stored).not.toContain("hunter2");
+    expect(stored).not.toContain("654321");
+  });
+
+  it("shows a code-specific message on invalidTotpCode and lets the user try another code without retyping the rest", async () => {
+    worker.connect = err({ kind: "totpRequired" });
+    const app = await submitCredentials();
+
+    worker.connect = err({ kind: "invalidTotpCode" });
+    typeInto(app, "totp-code", "000000");
+    await submitForm(app);
+
+    expect(alertText(app)).toBe("That authenticator code is invalid or expired. Try the next code.");
+    expect(alertText(app)).not.toContain("Invalid username or password.");
+    expect(app.querySelector<HTMLInputElement>("#server")!.value).toBe("quark.local");
+    expect(app.querySelector<HTMLInputElement>("#username")!.value).toBe("alice");
+    expect(app.querySelector<HTMLInputElement>("#password")!.value).toBe("hunter2");
+    expect(app.querySelector<HTMLInputElement>("#persist")!.checked).toBe(true);
+    expect(app.querySelector<HTMLInputElement>("#totp-code")!.value).toBe("");
+    expect(document.activeElement?.id).toBe("totp-code");
+
+    worker.connect = null;
+    typeInto(app, "totp-code", "123456");
+    await submitForm(app);
+    expect(asked("connect")[2]).toMatchObject({ username: "alice", password: "hunter2", totpCode: "123456" });
+    expect(app.querySelector("#search")).not.toBeNull();
+  });
+
+  it("shows the rate-limit message on 429 during either step and keeps the code field on step two", async () => {
+    worker.connect = err({ kind: "rateLimited" });
+    const stepOne = await submitCredentials();
+    expect(alertText(stepOne)).toBe("Too many attempts. Wait a minute and try again.");
+    expect(stepOne.querySelector("#totp-code")).toBeNull();
+
+    worker.connect = err({ kind: "totpRequired" });
+    const stepTwo = await submitCredentials();
+    worker.connect = err({ kind: "rateLimited" });
+    typeInto(stepTwo, "totp-code", "000000");
+    await submitForm(stepTwo);
+    expect(alertText(stepTwo)).toBe("Too many attempts. Wait a minute and try again.");
+    expect(stepTwo.querySelector<HTMLElement>("#totp-code")?.closest<HTMLElement>(".field")?.hidden).toBe(false);
+  });
+
+  it("hides the code field when the form switches to another account or server", async () => {
+    worker.connect = err({ kind: "totpRequired" });
+    const app = await submitCredentials();
+    typeInto(app, "totp-code", "654321");
+    typeInto(app, "username", "bob");
+    const code = app.querySelector<HTMLInputElement>("#totp-code")!;
+    expect(code.closest<HTMLElement>(".field")?.hidden).toBe(true);
+    expect(code.required).toBe(false);
+
+    worker.connect = null;
+    await submitForm(app);
+    expect(asked("connect")[1]).toEqual({
+      type: "connect",
+      server: "quark.local",
+      username: "bob",
+      password: "hunter2",
+      persist: true,
+      allowInsecure: false,
+    });
+  });
+
+  it("clears the code prompt and password if a retry reports badCredentials", async () => {
+    worker.connect = err({ kind: "totpRequired" });
+    const app = await submitCredentials();
+    worker.connect = err({ kind: "badCredentials" });
+    typeInto(app, "password", "wrong");
+    typeInto(app, "totp-code", "654321");
+    await submitForm(app);
+
+    expect(alertText(app)).toBe("Invalid username or password.");
+    expect(app.querySelector("#totp-code")).toBeNull();
+    expect(app.querySelector<HTMLInputElement>("#password")!.value).toBe("");
+    expect(document.activeElement?.id).toBe("password");
+  });
+});
+
 describe("the first-run welcome", () => {
   beforeEach(() => {
     worker.state = { kind: "disconnected" };

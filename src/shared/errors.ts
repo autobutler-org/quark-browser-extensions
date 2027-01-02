@@ -18,6 +18,10 @@ export const errorText = (error: ApiError): string => {
       return t("errorSignedOut");
     case "badCredentials":
       return t("errorBadCredentials");
+    case "totpRequired":
+      return t("popupTotpCodeHint");
+    case "invalidTotpCode":
+      return t("errorInvalidTotpCode");
     case "accountRefused":
       return error.status === "pending" ? t("errorAccountPending") : t("errorAccountDisabled");
     case "locked":

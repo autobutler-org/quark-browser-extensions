@@ -19,6 +19,8 @@ export const stateFromError = (server: string, error: ApiError): VaultState => {
   switch (error.kind) {
     case "signedOut":
     case "badCredentials":
+    case "totpRequired":
+    case "invalidTotpCode":
     case "accountRefused":
       return { kind: "signedOut", server };
     case "notInitialized":
