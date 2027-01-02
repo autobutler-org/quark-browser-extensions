@@ -1,6 +1,16 @@
-// QuarkTokens Classic palette for the in-page UI, matching static/theme.css so the picker and save bar
-// share the same tokens as the popup. Every text pair is at least 4.5:1 (7:1 in high contrast) and every
-// control edge or focus ring at least 3:1 (WCAG 1.4.3 / 1.4.11); test/styles.test.ts checks the ratios.
+import {
+  classicThemeColor,
+  contrast,
+  parseThemeColor,
+  tokensFor,
+  type Brightness,
+  type QuarkThemeColor,
+  type ThemeTokens,
+} from "../shared/themeColor";
+
+// QuarkTokens palette for the in-page UI, matching static/theme.css and synced Quark theme colors so the
+// picker and save bar share the same tokens as the popup inside their closed Shadow DOM. Every text pair
+// is at least 4.5:1 (7:1 in high contrast) and every control edge or focus ring at least 3:1.
 export type Theme = Readonly<{
   card: string;
   hover: string;
@@ -16,101 +26,99 @@ export type Theme = Readonly<{
   "error-fg": string;
 }>;
 
-export const dark: Theme = {
-  card: "#1d1d1b",
-  hover: "#252523",
-  border: "#2d2c29",
-  control: "#73726f",
-  fg: "#f2f1ee",
-  secondary: "#d6d5d0",
-  muted: "#9c9a94",
-  primary: "#f2f1ee",
-  "primary-fg": "#161615",
-  focus: "#8cc7ee",
-  warn: "#f59e0b",
-  "error-fg": "#fca5a5",
-};
+const toTheme = (tokens: ThemeTokens): Theme => ({
+  card: tokens.card,
+  hover: tokens.sidebar,
+  border: tokens.border,
+  control: tokens.outline,
+  fg: tokens.foreground,
+  secondary: tokens.secondaryForeground,
+  muted: tokens.mutedForeground,
+  primary: tokens.primary,
+  "primary-fg": tokens.primaryForeground,
+  focus: tokens.focus,
+  warn: tokens.warning,
+  "error-fg": tokens.errorText,
+});
 
-export const light: Theme = {
-  card: "#ffffff",
-  hover: "#efeee9",
-  border: "#e6e4de",
-  control: "#86847f",
-  fg: "#111111",
-  secondary: "#2f3437",
-  muted: "#6a6964",
-  primary: "#111111",
-  "primary-fg": "#ffffff",
-  focus: "#1f6c9f",
-  warn: "#944707",
-  "error-fg": "#b91c1c",
-};
+export const themeFor = (
+  themeColor: QuarkThemeColor,
+  brightness: Brightness,
+  highContrast = false,
+): Theme => toTheme(tokensFor(themeColor, brightness, { highContrast }));
 
-export const highContrastDark: Theme = {
-  card: "#1d1d1b",
-  hover: "#252523",
-  border: "#a3a3a3",
-  control: "#a3a3a3",
-  fg: "#ffffff",
-  secondary: "#e5e5e5",
-  muted: "#cccccc",
-  primary: "#7dd3fc",
-  "primary-fg": "#000000",
-  focus: "#8cc7ee",
-  warn: "#ffd54f",
-  "error-fg": "#ff9c9c",
-};
+export const dark: Theme = themeFor(classicThemeColor, "dark");
+export const light: Theme = themeFor(classicThemeColor, "light");
+export const highContrastDark: Theme = themeFor(classicThemeColor, "dark", true);
+export const highContrastLight: Theme = themeFor(classicThemeColor, "light", true);
 
-export const highContrastLight: Theme = {
-  card: "#ffffff",
-  hover: "#efeee9",
-  border: "#595959",
-  control: "#595959",
-  fg: "#000000",
-  secondary: "#262626",
-  muted: "#404040",
-  primary: "#00436e",
-  "primary-fg": "#ffffff",
-  focus: "#1f6c9f",
-  warn: "#7a4a00",
-  "error-fg": "#9f0000",
-};
-
-const channel = (value: number): number => {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-
-const luminance = (hex: string): number => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-};
-
-export const contrast = (a: string, b: string): number => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-};
+export { contrast };
 
 const vars = (theme: Theme): string =>
   Object.entries(theme)
     .map(([name, value]) => `--${name}: ${value};`)
     .join(" ");
 
-export const themeCss = `
-:host { ${vars(dark)} --focus-width: 2px; color-scheme: dark; }
+// Scoped to `:host > *` rather than `:host` so the light-DOM shadow host element never exposes
+// derived `--*` custom properties to page scripts via `getComputedStyle(host)`.
+export const themeCssFor = (input: QuarkThemeColor | string = classicThemeColor): string => {
+  const themeColor = typeof input === "string" ? parseThemeColor(input) : input;
+  const d = themeFor(themeColor, "dark");
+  const l = themeFor(themeColor, "light");
+  const hcD = themeFor(themeColor, "dark", true);
+  const hcL = themeFor(themeColor, "light", true);
+  return `
+:host > * { ${vars(d)} --focus-width: 2px; color-scheme: dark; }
 @media (prefers-color-scheme: light) {
-  :host { ${vars(light)} color-scheme: light; }
+  :host > * { ${vars(l)} color-scheme: light; }
 }
 @media (prefers-contrast: more) {
-  :host { ${vars(highContrastDark)} --focus-width: 3px; }
+  :host > * { ${vars(hcD)} --focus-width: 3px; }
 }
 @media (prefers-color-scheme: light) and (prefers-contrast: more) {
-  :host { ${vars(highContrastLight)} --focus-width: 3px; }
+  :host > * { ${vars(hcL)} --focus-width: 3px; }
 }
 `;
+};
+
+export const themeCss = themeCssFor(classicThemeColor);
+
+type AdoptedEntry = {
+  shadow: WeakRef<ShadowRoot>;
+  css: string;
+  sheet: CSSStyleSheet | null;
+  style: HTMLStyleElement | null;
+};
+
+let activeThemeColor: QuarkThemeColor = classicThemeColor;
+const liveRoots = new Set<AdoptedEntry>();
+
+const applyToEntry = (entry: AdoptedEntry): boolean => {
+  const shadow = entry.shadow.deref();
+  if (shadow === undefined) {
+    return false;
+  }
+  const text = themeCssFor(activeThemeColor) + entry.css;
+  if (entry.sheet !== null) {
+    entry.sheet.replaceSync(text);
+  } else if (entry.style !== null) {
+    entry.style.textContent = text;
+  }
+  return true;
+};
+
+export const setContentThemeColor = (stored: unknown): void => {
+  const next = parseThemeColor(stored);
+  activeThemeColor = next;
+  for (const entry of liveRoots) {
+    if (!applyToEntry(entry)) {
+      liveRoots.delete(entry);
+    }
+  }
+};
 
 export const adoptStyles = (shadow: ShadowRoot, css: string): void => {
-  const text = themeCss + css;
+  const text = themeCssFor(activeThemeColor) + css;
   const view = shadow.ownerDocument.defaultView;
   try {
     if (view === null) {
@@ -119,9 +127,11 @@ export const adoptStyles = (shadow: ShadowRoot, css: string): void => {
     const sheet = new view.CSSStyleSheet();
     sheet.replaceSync(text);
     shadow.adoptedStyleSheets = [sheet];
+    liveRoots.add({ shadow: new WeakRef(shadow), css, sheet, style: null });
   } catch {
     const style = shadow.ownerDocument.createElement("style");
     style.textContent = text;
     shadow.append(style);
+    liveRoots.add({ shadow: new WeakRef(shadow), css, sheet: null, style });
   }
 };

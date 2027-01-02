@@ -26,7 +26,7 @@ for host access; AMO asks in the reviewer notes ([amo-notes.md](amo-notes.md)
 repeats these).
 
 **storage**
-> Stores the user's settings (inline button, badge, auto-submit, idle locking), the list of sites the user chose never to save logins for, and the signed-in session. The session token lives in storage.session, which is memory only and closed to content scripts. A single-use consent to upgrade an older account also lives there and is valid for five minutes. While the vault is unlocked, its key is kept in storage.session too, and dropped when the vault locks. If the user ticks "Stay signed in", an AES-GCM encrypted copy of the token is kept in storage.local; its key is non-extractable and lives in the extension's IndexedDB. The vault key is never put in storage.local. No password or decrypted vault entry is ever stored.
+> Stores the user's settings (inline button, badge, auto-submit, idle locking), the list of sites the user chose never to save logins for, the connected Quark's theme color (keyed by a SHA-256 hash of the Quark address so the UI paints immediately without flashing), and the signed-in session. The session token lives in storage.session, which is memory only and closed to content scripts. A single-use consent to upgrade an older account also lives there and is valid for five minutes. While the vault is unlocked, its key is kept in storage.session too, and dropped when the vault locks. If the user ticks "Stay signed in", an AES-GCM encrypted copy of the token is kept in storage.local; its key is non-extractable and lives in the extension's IndexedDB. The vault key is never put in storage.local. No password or decrypted vault entry is ever stored.
 
 **activeTab**
 > Lets the popup, the keyboard shortcut and the right-click menu work on the page the user is on: they read that tab's address to find its logins and send the fill to it, and when the popup is opened while not signed in on an http or https tab, to check whether that tab's origin is a Quark so the connect form can offer its address. The extension has no tabs permission and cannot see other tabs' addresses.
@@ -64,6 +64,7 @@ All of it stays in the browser profile. Nothing is stored on any server we run.
 | Same token, encrypted (only with "Stay signed in") | `storage.local` as AES-GCM ciphertext; the non-extractable key in the extension's IndexedDB | Until sign-out, a 401 or tampering |
 | Last Quark address signed in to | Extension IndexedDB | Until replaced |
 | Settings | `storage.local` | Until changed |
+| Connected Quark's theme color (preset name or `#rrggbb`, keyed by a SHA-256 hash of the server address) | `storage.local` | Until refreshed, sign-out or a 401 |
 | Sites the user chose "Never for this site" on | `storage.local` (hosts only) | Until removed in the options |
 | One-time consent to upgrade a legacy account | `storage.session`, as a SHA-256 hash of server and username plus its time | Valid for five minutes; removed by the next legacy-upgrade check or when the browser quits |
 | Which accounts already sign in with an auth key | Extension IndexedDB, as SHA-256 hashes of server and username | Until the extension or its site data is removed |
@@ -86,6 +87,8 @@ to see whether that active tab is a Quark — always with `credentials: "omit"`
 | `GET /auth/status` | Only when the popup opens while not signed in on an http(s) tab whose origin differs from any saved Quark address: nothing (no username, password, token or cookies). Checks whether the active tab answers JSON `{ setup: boolean }` so the connect form can offer its origin |
 | `GET /auth/salt`, `POST /auth/login` | Username and an Argon2id + HKDF auth key derived from the account password. For an account the Quark marks legacy, the password accompanies the key only after a single-use consent; never over non-loopback plain http, and never after that account has signed in with a key |
 | `POST /auth/logout` | The session token |
+| `GET /settings/public` | Nothing (reads the connected Quark's household theme color while signed in) |
+| `GET /settings/me` | The session token (reads the signed-in account's theme color override, if set) |
 | `GET /vault/key` | The session token. Returns the vault key wrapped under a key only the account password derives; the extension unwraps it on the device |
 | `GET /vault/items`, `GET /vault/items/{id}` | The session token. Returns ciphertext the extension decrypts on the device |
 | `POST /vault/items`, `PUT /vault/items/{id}` | When the user clicks Save or Update: the login encrypted on the device (XChaCha20-Poly1305), its nonce and format version. Nothing in the clear |

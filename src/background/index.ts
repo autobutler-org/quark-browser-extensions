@@ -14,6 +14,7 @@ import { equivalentGroupsFor, frameMayFill, matchEntries } from "../shared/hostM
 import type { Hello, PageCommand, PageReply, Request, Responses } from "../shared/messages";
 import { err, ok, type Connection, type EntrySummary, type Result, type Settings, type VaultState } from "../shared/types";
 import { defaultPlan, drawPassword, generateFor, sanePlan, type PasswordPlan } from "../shared/password";
+import { badgeColor, classicThemeColor, parseThemeColor, resolveThemeColor, type QuarkThemeColor } from "../shared/themeColor";
 import { parseOtpSecret, totp } from "../shared/totp";
 import { entryIdFromMenu, generateMenuId, menuItems, menuRoot, shortcutPlan } from "../shared/menu";
 import { detectionIntervalSeconds, idleAction, type IdleState } from "./idle";
@@ -41,10 +42,12 @@ import {
   loadServer,
   loadNeverSave,
   loadSettings,
+  loadThemeColor,
   restrictSessionStorage,
   saveConnection,
   saveNeverSave,
   saveSettings,
+  saveThemeColor,
 } from "./storage";
 
 const api = createApi((input, init) => fetch(input, init), upgradeLedger);
@@ -112,6 +115,7 @@ const withConnection = async <T>(run: (connection: Connection) => Promise<Result
   if (!result.ok && result.error.kind === "signedOut") {
     forgetEntries();
     await clearConnection();
+    await syncBadges(classicThemeColor, true);
     await notifyConnectionChanged();
   }
   // The vault was deleted from the app since it was opened here.
@@ -304,9 +308,84 @@ const fillAnyway = async (tabId: number, entryId: number, pageHost: string): Pro
   }
 };
 
-const setBadge = async (tabId: number, count: number, enabled: boolean): Promise<void> => {
-  await chrome.action.setBadgeBackgroundColor({ tabId, color: "#111111" });
+const syncBadges = async (themeColor: QuarkThemeColor, clearText = false): Promise<void> => {
+  const color = badgeColor(themeColor);
+  await chrome.action.setBadgeBackgroundColor({ color }).catch(() => undefined);
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  await Promise.all(
+    tabs.flatMap((tab) =>
+      tab.id === undefined
+        ? []
+        : [
+            chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color }).catch(() => undefined),
+            ...(clearText ? [chrome.action.setBadgeText({ tabId: tab.id, text: "" }).catch(() => undefined)] : []),
+          ],
+    ),
+  );
+};
+
+const setBadge = async (
+  tabId: number,
+  count: number,
+  enabled: boolean,
+  themeColor: QuarkThemeColor = classicThemeColor,
+): Promise<void> => {
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: badgeColor(themeColor) });
   await chrome.action.setBadgeText({ tabId, text: enabled && count > 0 ? formatNumber(count) : "" });
+};
+
+const themeFetchTimeoutMs = 1_500;
+
+const refreshTheme = async (allowSignOut = true): Promise<string> => {
+  const connection = await loadConnection();
+  if (connection === null) {
+    await syncBadges(classicThemeColor);
+    return classicThemeColor.storageValue;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), themeFetchTimeoutMs);
+  });
+  try {
+    const fetched = await Promise.race([
+      Promise.all([api.mySettings(connection), api.publicSettings(connection.server)]),
+      timedOut,
+    ]);
+    if (fetched === null) {
+      const cached = parseThemeColor(await loadThemeColor(connection.server));
+      await syncBadges(cached);
+      return cached.storageValue;
+    }
+    const [me, pub] = fetched;
+    if (!me.ok && me.error.kind === "signedOut") {
+      if (allowSignOut) {
+        forgetEntries();
+        pendings.clear();
+        menuOrigin = null;
+        await chrome.contextMenus.removeAll().catch(() => undefined);
+        await vault.lock();
+        await clearConnection();
+        await syncBadges(classicThemeColor, true);
+        await notifyConnectionChanged();
+      } else {
+        await saveThemeColor(connection.server, classicThemeColor.storageValue);
+        await syncBadges(classicThemeColor);
+      }
+      return classicThemeColor.storageValue;
+    }
+    const failed = (!me.ok && me.error.kind !== "notFound") || (!pub.ok && pub.error.kind !== "notFound");
+    const resolved = failed
+      ? classicThemeColor
+      : resolveThemeColor(me.ok ? me.value.themeColor : "", pub.ok ? pub.value.themeColor : "");
+    if ((await loadConnection())?.server !== connection.server) {
+      return classicThemeColor.storageValue;
+    }
+    await saveThemeColor(connection.server, resolved.storageValue);
+    await syncBadges(resolved);
+    return resolved.storageValue;
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 // The origin the context menu was last built for; the menu differs between ports on one host.
@@ -474,16 +553,16 @@ const hello = async (sender: Sender): Promise<Hello> => {
   const [settings, connection] = await Promise.all([loadSettings(), loadConnection()]);
   if (connection === null) {
     if (sender.tab?.id !== undefined && isTopFrame(sender)) {
-      await setBadge(sender.tab.id, 0, false);
+      await setBadge(sender.tab.id, 0, false, classicThemeColor);
     }
     return { settings, matches: [], connected: false };
   }
-  const result = await matchesFor(sender.url ?? "");
+  const [result, themeColor] = await Promise.all([matchesFor(sender.url ?? ""), loadThemeColor(connection.server)]);
   const matches = result.ok ? result.value : [];
   if (sender.tab?.id !== undefined && isTopFrame(sender)) {
-    await setBadge(sender.tab.id, primaryMatches(matches).length, settings.badge);
+    await setBadge(sender.tab.id, primaryMatches(matches).length, settings.badge, parseThemeColor(themeColor));
   }
-  return { settings, matches, connected: true };
+  return { settings, matches, connected: true, themeColor };
 };
 
 const connect = async (
@@ -505,6 +584,7 @@ const connect = async (
   // The password that just signed in opens the vault too. If it doesn't (no vault yet, or one wrapped under an
   // older password), the state says so and the popup asks.
   await vault.unlock(connection, request.password, signedIn.value);
+  await refreshTheme(false);
   const state = await currentState();
   await notifyConnectionChanged();
   return ok(state);
@@ -521,6 +601,7 @@ const signOut = async (): Promise<Responses["signOut"]> => {
   await chrome.contextMenus.removeAll();
   await vault.lock();
   await clearConnection();
+  await syncBadges(classicThemeColor, true);
   await notifyConnectionChanged();
   return ok(await currentState());
 };
@@ -560,6 +641,7 @@ const forExtensionPages: ExtensionPageHandlers = {
     return saveSettings(request.settings).then(applyIdleInterval);
   },
   probeQuark: (request) => probeQuark(request.url),
+  refreshTheme: () => refreshTheme(),
 };
 
 const forContentScripts: ContentScriptHandlers = {
@@ -644,6 +726,12 @@ export const main = (): void => {
   chrome.idle.onStateChanged.addListener((state) => void onIdleState(state));
   void loadSettings()
     .then(applyIdleInterval)
+    .catch(() => undefined);
+  void loadConnection()
+    .then(async (connection) => {
+      const stored = connection === null ? "classic" : await loadThemeColor(connection.server);
+      await syncBadges(parseThemeColor(stored));
+    })
     .catch(() => undefined);
 
   chrome.runtime.onMessage.addListener((request: Request, sender, sendResponse) => {

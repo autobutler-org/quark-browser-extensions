@@ -1,5 +1,6 @@
 import { fromBase64, toBase64 } from "../shared/authKey";
 import { decodeSettings, normalizeEquivalentDomains } from "../shared/settings";
+import { parseThemeColor } from "../shared/themeColor";
 import type { Connection, Settings } from "../shared/types";
 import {
   createSealKey,
@@ -25,6 +26,7 @@ const keys = {
   vault: "vault",
   settings: "settings",
   neverSave: "neverSave",
+  themeColor: "themeColor",
 } as const;
 
 const isConnection = (value: unknown): value is Connection =>
@@ -145,9 +147,46 @@ export const clearConnection = async (): Promise<void> => {
     chrome.storage.session.remove(keys.vault),
     chrome.storage.local.remove(keys.connection),
     chrome.storage.local.remove(keys.sealed),
+    chrome.storage.local.remove(keys.themeColor),
   ]);
   await deleteSealKey().catch(() => undefined);
 };
+
+type StoredThemeColor = Readonly<{ serverId: string; themeColor: string }>;
+
+const isStoredThemeColor = (value: unknown): value is StoredThemeColor =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as StoredThemeColor).serverId === "string" &&
+  typeof (value as StoredThemeColor).themeColor === "string";
+
+const serverThemeId = async (server: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(server));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+export const loadThemeColor = async (server: string): Promise<string> => {
+  if (server === "") {
+    return "classic";
+  }
+  const [stored, expectedId] = await Promise.all([
+    chrome.storage.local.get(keys.themeColor),
+    serverThemeId(server),
+  ]);
+  const raw: unknown = stored[keys.themeColor];
+  return isStoredThemeColor(raw) && raw.serverId === expectedId
+    ? parseThemeColor(raw.themeColor).storageValue
+    : "classic";
+};
+
+export const saveThemeColor = async (server: string, themeColor: string): Promise<string> => {
+  const normalized = parseThemeColor(themeColor).storageValue;
+  const serverId = await serverThemeId(server);
+  await chrome.storage.local.set({ [keys.themeColor]: { serverId, themeColor: normalized } });
+  return normalized;
+};
+
+export const clearThemeColor = (): Promise<void> => chrome.storage.local.remove(keys.themeColor);
 
 // The vault key the worker unwrapped, the server it belongs to, and when it was last used, which the 15-minute
 // auto-lock counts from (src/background/vault.ts).

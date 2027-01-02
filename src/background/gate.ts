@@ -71,6 +71,7 @@ export type ExtensionPageHandlers = Readonly<{
   settings: () => Promise<unknown>;
   saveSettings: (request: Of<"saveSettings">) => Promise<unknown>;
   probeQuark: (request: Of<"probeQuark">) => Promise<unknown>;
+  refreshTheme: () => Promise<unknown>;
 }>;
 
 export type ContentScriptHandlers = Readonly<{
@@ -137,6 +138,8 @@ export const forExtensionPages = (
       return handlers.saveSettings(request);
     case "probeQuark":
       return handlers.probeQuark(request);
+    case "refreshTheme":
+      return handlers.refreshTheme();
     default:
       return null;
   }

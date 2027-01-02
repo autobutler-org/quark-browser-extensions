@@ -32,7 +32,7 @@ const highContrastLight = {
 };
 
 describe("QuarkTokens Classic palette", () => {
-  it("matches QuarkTokens.dark and QuarkTokens.light", () => {
+  it("matches QuarkTokens.dark and QuarkTokens.light, including chrome tokens", () => {
     expect(dark).toMatchObject({
       bg: "#161615",
       card: "#1d1d1b",
@@ -46,6 +46,13 @@ describe("QuarkTokens Classic palette", () => {
       primary: "#f2f1ee",
       "primary-fg": "#161615",
       focus: "#8cc7ee",
+      chrome: "#161615",
+      "chrome-border": "#2d2c29",
+      "chrome-control": "#73726f",
+      "chrome-fg": "#f2f1ee",
+      "chrome-secondary": "#d6d5d0",
+      "chrome-muted": "#9c9a94",
+      "chrome-primary": "#f2f1ee",
       error: "#f15656",
       warning: "#f59e0b",
       success: "#10b981",
@@ -63,6 +70,13 @@ describe("QuarkTokens Classic palette", () => {
       primary: "#111111",
       "primary-fg": "#ffffff",
       focus: "#1f6c9f",
+      chrome: "#f7f6f3",
+      "chrome-border": "#e6e4de",
+      "chrome-control": "#86847f",
+      "chrome-fg": "#111111",
+      "chrome-secondary": "#2f3437",
+      "chrome-muted": "#6a6964",
+      "chrome-primary": "#111111",
       error: "#b91c1c",
       warning: "#944707",
       success: "#047857",
@@ -184,10 +198,12 @@ describe("theme.css, typography, and geometry", () => {
 });
 
 describe("the toolbar badge", () => {
-  it("keeps its white count at 4.5:1 or more", () => {
+  it("drives setBadgeBackgroundColor through badgeColor() so white counts stay at 4.5:1 or more", async () => {
     const source = read("src/background/index.ts");
-    const color = /setBadgeBackgroundColor\(\{[^}]*color: "(#[0-9a-f]{6})"/i.exec(source)?.[1];
-    expect(color).toBeDefined();
-    expect(contrast("#ffffff", color!)).toBeGreaterThanOrEqual(4.5);
+    expect(source).toContain("badgeColor(");
+    const { badgeColor, presetThemeColors } = await import("../src/shared/themeColor");
+    for (const preset of presetThemeColors) {
+      expect(contrast("#ffffff", badgeColor(preset)), preset.storageValue).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

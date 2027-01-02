@@ -153,6 +153,13 @@ const asStoredItem = (value: unknown): StoredItem => ({
 
 const itemPath = (id: number): string => `/vault/items/${encodeURIComponent(String(id))}`;
 
+export type ThemeSettings = Readonly<{ themeColor: string }>;
+
+const asThemeSettings = (payload: unknown): Result<ThemeSettings> =>
+  typeof payload === "object" && payload !== null && !Array.isArray(payload)
+    ? ok({ themeColor: stringField(payload, "themeColor") })
+    : err({ kind: "server", status: 200, message: "unreadable settings" });
+
 // What a sign-in leaves the worker: the session token, and the vault wrap key the same Argon2id run derived, which
 // opens the vault right away when it was wrapped over the same salt and cost (src/background/vault.ts).
 export type SignedIn = Readonly<{ token: string; salt: Uint8Array; vaultWrapKey: Uint8Array }>;
@@ -336,6 +343,16 @@ export const createApi = (fetchFn: FetchFn, ledger: UpgradeLedger, derive: Deriv
 
     updateItem: async (connection: Connection, id: number, item: SealedItem): Promise<Result<null>> =>
       mapResult(await authed(connection, { method: "PUT", path: itemPath(id), body: item }), () => null),
+
+    publicSettings: async (server: string): Promise<Result<ThemeSettings>> => {
+      const result = await request(server, null, { method: "GET", path: "/settings/public" });
+      return result.ok ? asThemeSettings(result.value) : err(normalizeError(result.error));
+    },
+
+    mySettings: async (connection: Connection): Promise<Result<ThemeSettings>> => {
+      const result = await authed(connection, { method: "GET", path: "/settings/me" });
+      return result.ok ? asThemeSettings(result.value) : err(normalizeError(result.error));
+    },
   };
 };
 

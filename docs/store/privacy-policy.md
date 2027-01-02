@@ -35,6 +35,10 @@ form. Those requests are how it does its job:
 - **Saving:** when you click Save or Update on the save bar, the login encrypted
   on your device. Your Quark never sees the site's address, the username or the
   password in the clear.
+- **Matching your Quark's theme color:** while signed in, requests to
+  `GET /settings/public` and `GET /settings/me` on your connected Quark to read
+  the household and per-account theme color so the popup, options page, toolbar
+  badge and in-page controls wear the same palette.
 - **Signing out:** the request to do so.
 
 Passwords are generated and the vault is locked on your device, with no request.
@@ -52,6 +56,9 @@ origin described above).
 ## What the extension keeps on your device
 
 - Your settings, and the sites you chose "Never for this site" on.
+- Your connected Quark's theme color (preset name or hex color, keyed by a
+  one-way hash of the server address), so the UI paints immediately without
+  flashing; cleared when you sign out or your session expires.
 - Your session token, in the browser's memory until the browser closes. If you
   tick "Stay signed in", an encrypted copy is kept on disk so you stay signed in
   after a restart.

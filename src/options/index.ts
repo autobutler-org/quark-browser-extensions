@@ -6,6 +6,7 @@ import { formatEquivalentDomains, parseEquivalentDomains } from "../shared/setti
 import { idleMinuteChoices, type BooleanSetting, type IdleMinutes, type Settings, type VaultState } from "../shared/types";
 import { currentBrowser } from "../shared/platform";
 import { fillShortcut, shortcutHelp } from "../shared/shortcut";
+import { applyPageTheme, watchPageTheme } from "../shared/themeColor";
 import { replaceKeepingFocus } from "../popup/focus";
 import { othersSection } from "./others";
 
@@ -192,6 +193,9 @@ const render = async (): Promise<void> => {
     chrome.commands.getAll(),
     ask({ type: "neverSaveList" }),
   ]);
+  if (state.kind === "disconnected" || state.kind === "signedOut") {
+    applyPageTheme(document, "classic");
+  }
   const shortcut = fillShortcut(commands);
   replaceKeepingFocus(
     root,
@@ -227,6 +231,8 @@ const showSection = (section: HTMLElement | null): void => {
   section.scrollIntoView();
   section.focus({ preventScroll: true });
 };
+
+watchPageTheme(document, () => ask({ type: "refreshTheme" }), render);
 
 void render().then(() => {
   if (location.hash === "#others") {

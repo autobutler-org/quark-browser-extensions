@@ -595,7 +595,13 @@ describe("connecting", () => {
   it("opens the vault with the password it signed in with, and sends neither", async () => {
     await start({ signedIn: false });
     expect(await signIn(loginPassword)).toEqual({ ok: true, value: { kind: "unlocked", server: connection.server, autoLockSeconds: 900 } });
-    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual(["GET /auth/salt", "POST /auth/login", "GET /vault/key"]);
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      "GET /auth/salt",
+      "POST /auth/login",
+      "GET /vault/key",
+      "GET /settings/me",
+      "GET /settings/public",
+    ]);
     expect(JSON.stringify(server.calls)).not.toContain(loginPassword);
     expect(await fake.send({ type: "reveal", entryId: 1 }, popup)).toEqual({ ok: true, value: { username: "octocat", password: "gh-secret" } });
   }, 60_000);
